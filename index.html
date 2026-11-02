@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="cs" data-theme="heritage">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>OBD Telemetry</title>
+
+  <link rel="manifest" href="manifest.json">
+  <link id="dynamic-app-icon" rel="apple-touch-icon" href="icon1.png">
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="icon1.png">
+
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OBD 2.0">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- 1. POHOTOVOSTNÍ ÚVODNÍ OBRAZOVKA (NEUKLÁDÁ JÍZDU) -->
+  <div id="standby-screen" class="app-container">
+    
+    <header class="car-header">
+      <div class="car-info">
+        <span class="label">ECU MODE 09 // IDENTIFIKACE</span>
+        <h2 id="car-model" title="3x ťukni pro nastavení">Načítání...</h2>
+        <span id="car-vin" class="sub-text">VIN: -----------------</span>
+      </div>
+      <div id="status-badge" class="badge badge-sim">STANDBY</div>
+    </header>
+
+    <nav class="tab-nav">
+      <button id="tab-btn-dash" class="tab-btn active">Přehled a Start</button>
+      <button id="tab-btn-history" class="tab-btn">Archiv vozidel</button>
+    </nav>
+
+    <!-- ZÁLOŽKA 1: RYCHLÝ NÁHLED A START JÍZDY -->
+    <section id="view-dash" class="view-content active">
+      <div class="standby-notice">
+        Pohotovostní režim — data slouží pouze pro kontrolu spojení a neukládají se. Záznam jízdy a kulaté budíky aktivuješ tlačítkem <strong>START JÍZDY</strong>.
+      </div>
+
+      <main class="dashboard-grid">
+        <div class="card rpm-card">
+          <div class="card-top">
+            <span class="card-title">OTÁČKY MOTORU</span>
+            <span class="card-pid">PID 0C</span>
+          </div>
+          <div class="value-container">
+            <span id="val-rpm" class="value">0</span>
+            <span class="unit">RPM</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div id="bar-rpm" class="progress-bar-fill"></div>
+          </div>
+        </div>
+
+        <div class="card speed-card">
+          <div class="card-top">
+            <span class="card-title">RYCHLOST</span>
+            <span class="card-pid">PID 0D</span>
+          </div>
+          <div class="value-container">
+            <span id="val-speed" class="value">0</span>
+            <span class="unit">km/h</span>
+          </div>
+        </div>
+
+        <div class="card temp-card">
+          <div class="card-top">
+            <span class="card-title">CHLADIVO</span>
+            <span class="card-pid">PID 05</span>
+          </div>
+          <div class="value-container">
+            <span id="val-temp" class="value">--</span>
+            <span class="unit">°C</span>
+          </div>
+        </div>
+
+        <div class="card boost-card">
+          <div class="card-top">
+            <span class="card-title">PLNICÍ TLAK TURBA</span>
+            <span class="card-pid">MAP 0B</span>
+          </div>
+          <div class="value-container">
+            <span id="val-boost" class="value">0.00</span>
+            <span class="unit">bar</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div id="bar-boost" class="progress-bar-fill"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- DOMINANTNÍ TLAČÍTKO START JÍZDY -->
+      <button id="btn-start-drive" class="btn-start-engine">
+        <span class="start-ring"></span>
+        <div class="start-text-wrap">
+          <strong>START JÍZDY</strong>
+          <span>OTEVŘÍT BUDÍKY A SPUSTIT ZÁZNAM</span>
+        </div>
+      </button>
+
+      <div class="sim-vin-box">
+        <span class="sim-vin-label">TEST DEKODÉRU (VLOŽ VIN NEBO VYGENERUJ):</span>
+        <div class="sim-vin-row">
+          <input type="text" id="input-sim-vin" maxlength="17" value="WBAEU71070FM62471" placeholder="17místné VIN...">
+          <button id="btn-apply-vin" class="btn-small">Ověřit</button>
+          <button id="btn-random-vin" class="btn-small btn-outline" title="Náhodné VIN z databáze">DALŠÍ</button>
+        </div>
+      </div>
+
+      <footer class="controls">
+        <button id="btn-toggle-sim" class="btn btn-secondary">Stop simulace</button>
+        <button id="btn-connect-ble" class="btn btn-primary">Párovat BLE</button>
+      </footer>
+    </section>
+
+    <!-- ZÁLOŽKA 2: ARCHIV A SLOŽKY -->
+    <section id="view-history" class="view-content">
+      <div class="folders-overview">
+        <span class="section-label">GARÁŽ (ROZPOZNANÉ JEDNOTKY A JEJICH PROFILY BUDÍKŮ)</span>
+        <div id="folders-list" class="folders-list"></div>
+      </div>
+
+      <div class="history-header">
+        <span>AKTIVNÍ ZÁZNAM:</span>
+        <strong id="history-active-car-name">---</strong>
+      </div>
+
+      <div id="history-list" class="history-list"></div>
+
+      <div class="history-actions">
+        <button id="btn-clear-history" class="btn btn-danger">Odstranit složku vozidla</button>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- 2. AKTIVNÍ REŽIM JÍZDY (KULATÉ BUDÍKY A KONFIGUROVATELNÁ MŘÍŽKA) -->
+  <div id="cockpit-screen" class="cockpit-screen" style="display: none;">
+    <header class="cockpit-topbar">
+      <div class="cockpit-car-meta">
+        <strong id="cockpit-car-name">BMW</strong>
+        <span id="cockpit-trip-timer" class="cockpit-timer">REC 00:00</span>
+      </div>
+
+      <div class="cockpit-layout-bar" title="Počet políček v mřížce">
+        <span class="layout-label">MŘÍŽKA:</span>
+        <button class="slot-count-btn" data-slots="1">1</button>
+        <button class="slot-count-btn" data-slots="2">2</button>
+        <button class="slot-count-btn" data-slots="3">3</button>
+        <button class="slot-count-btn" data-slots="4">4</button>
+        <button class="slot-count-btn" data-slots="5">5</button>
+        <button class="slot-count-btn" data-slots="6">6</button>
+      </div>
+
+      <div class="cockpit-actions">
+        <button id="btn-open-presets" class="btn-cockpit-tool">Sestavy</button>
+        <button id="btn-stop-drive" class="btn-cockpit-stop">STOP & ULOŽIT</button>
+      </div>
+    </header>
+
+    <!-- DYNAMICKÁ MŘÍŽKA PRO KULATÉ BUDÍKY -->
+    <main id="cockpit-grid" class="cockpit-grid slots-4"></main>
+  </div>
+
+  <!-- MODÁLNÍ OKNO 1: DVOUKROKOVÝ VÝBĚR BUDÍKU A JEHO STYLU -->
+  <div id="gauge-picker-modal" class="icon-modal" style="display: none;">
+    <div class="icon-modal-content modal-wide">
+      
+      <!-- KROK 1: VÝBĚR UKAZATELE -->
+      <div id="picker-step-metric">
+        <div class="modal-header-row">
+          <h3>1. Vyber ukazatel pro políčko #<span id="picker-slot-num">1</span></h3>
+          <button id="btn-clear-slot" class="btn-small btn-danger-outline">Nechat prázdné (+)</button>
+        </div>
+        <p class="modal-sub">Klikni na veličinu, kterou chceš v tomto políčku měřit:</p>
+        <div id="metric-options-grid" class="picker-grid"></div>
+        <button id="btn-cancel-picker" class="btn-small btn-close-modal" style="margin-top: 12px;">Zrušit</button>
+      </div>
+
+      <!-- KROK 2: VÝBĚR STYLU A PODSVÍCENÍ KONKRÉTNÍHO BUDÍKU -->
+      <div id="picker-step-style" style="display: none;">
+        <div class="modal-header-row">
+          <h3>2. Styl a podsvícení: <span id="selected-metric-title">---</span></h3>
+          <button id="btn-back-to-metrics" class="btn-small">← Zpět na veličiny</button>
+        </div>
+        <p class="modal-sub">Vyber barevné podsvícení a ciferník pro tento budík:</p>
+        <div id="style-options-grid" class="style-picker-grid"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MODÁLNÍ OKNO 2: SPRÁVA ULOŽENÝCH SESTAV BUDÍKŮ -->
+  <div id="presets-modal" class="icon-modal" style="display: none;">
+    <div class="icon-modal-content">
+      <h3>Uložené sestavy budíků</h3>
+      <p class="modal-sub">Aktuální rozložení se automaticky pamatuje pro <strong><span id="preset-current-car">toto vozidlo</span></strong>. Zde si můžeš uložit šablony i pro rychlé přepínání:</p>
+
+      <div class="modal-input-group">
+        <label for="preset-name-input">Uložit současnou mřížku jako šablonu:</label>
+        <div class="modal-inline-row">
+          <input type="text" id="preset-name-input" placeholder="např. Klasika E46 Oranžová">
+          <button id="btn-save-preset" class="btn-small">Uložit</button>
+        </div>
+      </div>
+
+      <div class="modal-divider"></div>
+      <span class="modal-section-title">Tvoje uložené sestavy:</span>
+      <div id="presets-list" class="presets-list"></div>
+
+      <button id="btn-close-presets" class="btn-small btn-close-modal" style="margin-top: 12px;">Zavřít</button>
+    </div>
+  </div>
+
+  <!-- MODÁLNÍ OKNO 3: SKRYTÉ MENU (3X ŤUKNUTÍ NA NÁZEV AUTA) -->
+  <div id="car-settings-modal" class="icon-modal" style="display: none;">
+    <div class="icon-modal-content">
+      <h3>Konfigurace rozhraní</h3>
+      
+      <div class="modal-input-group">
+        <label for="modal-car-name-input">Vlastní pojmenování vozu:</label>
+        <div class="modal-inline-row">
+          <input type="text" id="modal-car-name-input" placeholder="např. BMW E46 318d">
+          <button id="btn-save-car-name" class="btn-small">Uložit</button>
+        </div>
+      </div>
+
+      <div class="modal-divider"></div>
+
+      <span class="modal-section-title">Vizuální téma aplikace:</span>
+      <div class="theme-grid">
+        <button class="theme-chip" data-set-theme="heritage">
+          <span class="swatch" style="background:#06110C; border-color:#A31C18;"></span>
+          Built Differently
+        </button>
+        <button class="theme-chip" data-set-theme="soundwaves">
+          <span class="swatch" style="background:#0B0B0B; border-color:#D4FF3F;"></span>
+          Sound Waves
+        </button>
+        <button class="theme-chip" data-set-theme="creative">
+          <span class="swatch" style="background:#FFF21A; border-color:#A56BFF;"></span>
+          Creative Studio
+        </button>
+        <button class="theme-chip" data-set-theme="motorsport">
+          <span class="swatch" style="background:#111113; border-color:#FF6B00;"></span>
+          OEM Amber
+        </button>
+      </div>
+
+      <div class="modal-divider"></div>
+
+      <span class="modal-section-title">Ikona na plochu iOS:</span>
+      <div class="icon-options">
+        <img src="icon1.png" alt="Styl 1" onclick="changeAppIcon('icon1.png')">
+        <img src="icon2.png" alt="Styl 2" onclick="changeAppIcon('icon2.png')">
+        <img src="icon3.png" alt="Styl 3" onclick="changeAppIcon('icon3.png')">
+        <img src="icon4.png" alt="Styl 4" onclick="changeAppIcon('icon4.png')">
+      </div>
+
+      <button id="btn-close-modal" class="btn-small btn-close-modal">Zavřít panel</button>
+    </div>
+  </div>
+
+  <script src="vin-database.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
