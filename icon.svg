@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="E46 M47N Tachometer">
+  <rect width="512" height="512" rx="96" fill="#080808"/>
+  <circle cx="256" cy="256" r="204" fill="#0E0E0E" stroke="#262626" stroke-width="6"/>
+  <circle cx="256" cy="256" r="184" fill="none" stroke="#1C1C1C" stroke-width="2"/>
+
+  <!-- Major scale ticks (135 deg to 405 deg sweep) -->
+  <g stroke="#E5E7EB" stroke-width="6" stroke-linecap="butt">
+    <line x1="138" y1="374" x2="158" y2="354"/>
+    <line x1="100" y1="312" x2="126" y2="303"/>
+    <line x1="90" y1="240" x2="118" y2="243"/>
+    <line x1="112" y1="168" x2="136" y2="182"/>
+    <line x1="162" y1="112" x2="178" y2="135"/>
+    <line x1="232" y1="88" x2="236" y2="116"/>
+    <line x1="305" y1="95" x2="296" y2="122"/>
+  </g>
+
+  <!-- Minor intermediate ticks -->
+  <g stroke="#52525B" stroke-width="3" stroke-linecap="butt">
+    <line x1="115" y1="344" x2="131" y2="332"/>
+    <line x1="92" y1="276" x2="111" y2="274"/>
+    <line x1="98" y1="203" x2="117" y2="210"/>
+    <line x1="133" y1="137" x2="148" y2="152"/>
+    <line x1="196" y1="96" x2="203" y2="115"/>
+    <line x1="269" y1="88" x2="267" y2="108"/>
+  </g>
+
+  <!-- M47N Redline zone (4500-5200 RPM) -->
+  <path d="M 339 111 A 168 168 0 0 1 375 375" fill="none" stroke="#FF1E00" stroke-width="10" stroke-linecap="butt" opacity="0.9"/>
+  <g stroke="#FF7B00" stroke-width="6" stroke-linecap="butt">
+    <line x1="364" y1="128" x2="346" y2="149"/>
+    <line x1="406" y1="184" x2="381" y2="196"/>
+  </g>
+  <g stroke="#FF1E00" stroke-width="6" stroke-linecap="butt">
+    <line x1="422" y1="256" x2="394" y2="256"/>
+    <line x1="408" y1="326" x2="383" y2="314"/>
+    <line x1="374" y1="374" x2="354" y2="354"/>
+  </g>
+
+  <!-- Digital gear window -->
+  <rect x="214" y="318" width="84" height="52" rx="6" fill="#080808" stroke="#2E2E2E" stroke-width="3"/>
+  <path d="M 244 332 H 268 L 254 358 H 244 L 256 338 H 244 Z" fill="#FF7B00"/>
+
+  <!-- Tachometer needle in BMW E46 Amber -->
+  <polygon points="248,266 264,266 364,152 358,146" fill="#FF7B00"/>
+  <circle cx="256" cy="256" r="24" fill="#18181B" stroke="#FF7B00" stroke-width="5"/>
+  <circle cx="256" cy="256" r="8" fill="#FF7B00"/>
+</svg>
