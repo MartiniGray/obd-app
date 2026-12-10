@@ -3,6 +3,9 @@
 
   var THEME_STORAGE_KEY = 'e46_m47n_theme_v2';
   var CUSTOM_PALETTES_KEY = 'e46_m47n_custom_palettes_v1';
+  var ISLAND_MODE_KEY = 'e46_m47n_island_mode_v1';
+  var ANALOG_CFG_KEY = 'e46_m47n_analog_cfg_v1';
+  var DEFAULT_ANALOG_SLOTS = ['rpm', 'speed', 'boostBar', 'coolantC', 'kw', 'voltageV'];
   var PRESET_THEMES = ['oem-night', 'daylight-track', 'stealth-cruiser'];
 
   var THEME_LABELS = {
@@ -121,8 +124,68 @@
     }
   }
 
+  function loadIslandMode() {
+    try {
+      return window.localStorage.getItem(ISLAND_MODE_KEY) === 'extra' ? 'extra' : 'auto';
+    } catch (_) {
+      return 'auto';
+    }
+  }
+
+  function saveIslandMode(mode) {
+    try {
+      window.localStorage.setItem(ISLAND_MODE_KEY, mode === 'extra' ? 'extra' : 'auto');
+    } catch (_) {
+      // Ignore
+    }
+  }
+
+  function loadAnalogCfg() {
+    var fallback = {
+      mode: 'modular',
+      count: 6,
+      slots: DEFAULT_ANALOG_SLOTS.slice()
+    };
+    try {
+      var raw = window.localStorage.getItem(ANALOG_CFG_KEY);
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
+      var mode = parsed.mode === 'analog' ? 'analog' : 'modular';
+      var cnt = Number(parsed.count);
+      var count = (cnt === 3 || cnt === 4 || cnt === 6) ? cnt : 6;
+      var Telemetry = getE46().Telemetry;
+      var catalog = Telemetry && Telemetry.PID_CATALOG ? Telemetry.PID_CATALOG : null;
+      var slots = [];
+      for (var i = 0; i < 6; i++) {
+        var cand = Array.isArray(parsed.slots) && typeof parsed.slots[i] === 'string' ? parsed.slots[i].trim() : '';
+        if (cand && (!catalog || catalog[cand])) {
+          slots.push(cand);
+        } else {
+          slots.push(DEFAULT_ANALOG_SLOTS[i]);
+        }
+      }
+      return { mode: mode, count: count, slots: slots };
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function saveAnalogCfg(cfg) {
+    try {
+      window.localStorage.setItem(ANALOG_CFG_KEY, JSON.stringify(cfg));
+    } catch (_) {
+      // Ignore
+    }
+  }
+
   var state = {
     activeScreen: 'cockpit',
+    islandMode: loadIslandMode(),
+    analogCfg: loadAnalogCfg(),
+    analogSwapSlot: null,
+    analogGridBuiltKey: '',
+    analogDialCache: {},
     customPalettes: loadCustomPalettes(),
     manualSelection: loadSavedThemeSelection(),
     appliedThemeKey: 'oem-night',
@@ -203,6 +266,13 @@
     dom.shiftLimitVal = document.getElementById('cockpit-shift-limit');
     dom.shiftStrip = document.getElementById('shift-light-strip');
     dom.shiftSegs = Array.prototype.slice.call(document.querySelectorAll('#shift-light-strip .shift-seg'));
+    dom.btnKokpitModular = document.getElementById('btn-kokpit-mode-modular');
+    dom.btnKokpitAnalog = document.getElementById('btn-kokpit-mode-analog');
+    dom.cockpitModularControls = document.getElementById('cockpit-modular-controls');
+    dom.cockpitAnalogControls = document.getElementById('cockpit-analog-controls');
+    dom.analogCountBtns = Array.prototype.slice.call(document.querySelectorAll('[data-analog-count]'));
+    dom.cockpitAnalogGear = document.getElementById('cockpit-analog-gear');
+    dom.cockpitAnalogGrid = document.getElementById('cockpit-analog-grid');
     dom.cockpitWidgetsGrid = document.getElementById('cockpit-widgets-grid');
     dom.cockpitEditHint = document.getElementById('cockpit-edit-hint');
     dom.btnEditCockpit = document.getElementById('btn-edit-cockpit');
@@ -296,6 +366,7 @@
     dom.btnToggleWakeLock = document.getElementById('btn-toggle-wakelock');
     dom.btnToggleAudio = document.getElementById('btn-toggle-audio');
     dom.btnToggleAutoBov = document.getElementById('btn-toggle-autobov');
+    dom.btnToggleIsland = document.getElementById('btn-toggle-island');
     dom.btnReadDtc = document.getElementById('btn-read-dtc');
     dom.btnClearDtc = document.getElementById('btn-clear-dtc');
     dom.dtcSummaryMeta = document.getElementById('dtc-summary-meta');
@@ -364,6 +435,11 @@
     dom.btnCloseClearModal = document.getElementById('btn-close-clear-modal');
     dom.btnCancelClearDtc = document.getElementById('btn-cancel-clear-dtc');
     dom.btnConfirmClearDtc = document.getElementById('btn-confirm-clear-dtc');
+
+    dom.modalSwapAnalog = document.getElementById('modal-swap-analog-pid');
+    dom.modalSwapAnalogGrid = document.getElementById('modal-swap-analog-grid');
+    dom.btnCloseSwapAnalog = document.getElementById('btn-close-swap-analog');
+    dom.btnCancelSwapAnalog = document.getElementById('btn-cancel-swap-analog');
   }
 
   // ---------------------------------------------------------------------------
@@ -403,7 +479,17 @@
     dom.html.style.setProperty('--accent-contrast', computeContrastText(accent));
   }
 
+  function applyIslandMode() {
+    var isExtra = state.islandMode === 'extra';
+    dom.html.classList.toggle('island-safe-extra', isExtra);
+    if (dom.btnToggleIsland) {
+      dom.btnToggleIsland.textContent = 'Dynamic Island: ' + (isExtra ? 'EXTRA' : 'AUTO');
+      dom.btnToggleIsland.classList.toggle('is-on', isExtra);
+    }
+  }
+
   function applyEffectiveTheme(dragState) {
+    var prevThemeKey = state.appliedThemeKey;
     var dragActive = state.activeScreen === 'drag' || state.countdown.active || dragState === 'armed' || dragState === 'running';
 
     if (dragActive) {
@@ -439,6 +525,10 @@
       state.appliedThemeKey = preset;
       dom.themeSwitchName.textContent = THEME_LABELS[preset];
       if (dom.metaThemeColor) dom.metaThemeColor.setAttribute('content', THEME_META_COLORS[preset] || '#080808');
+    }
+
+    if (prevThemeKey !== state.appliedThemeKey) {
+      state.analogDialCache = {};
     }
 
     dom.themeOptions.forEach(function (opt) {
@@ -608,14 +698,156 @@
   }
 
   // ---------------------------------------------------------------------------
-  // SCREEN NAVIGATION & BLE TAB / PID SYNC
+  // SCREEN NAVIGATION, KOKPIT ANALOG MODE & BLE TAB / PID SYNC
   // ---------------------------------------------------------------------------
   function syncCockpitActivePids() {
     var E46 = getE46();
     if (!E46.Core || typeof E46.Core.setActivePids !== 'function' || !E46.Telemetry) return;
+    if (state.analogCfg.mode === 'analog') {
+      var activeAnalog = ['gear'].concat(state.analogCfg.slots.slice(0, state.analogCfg.count));
+      E46.Core.setActivePids(activeAnalog);
+      return;
+    }
     var widgets = E46.Telemetry.getWidgets('cockpit') || [];
     var pids = widgets.map(function (w) { return w.pid; });
     E46.Core.setActivePids(pids);
+  }
+
+  function syncKokpitModeUI() {
+    var isAnalog = state.analogCfg.mode === 'analog';
+    if (dom.btnKokpitModular) {
+      dom.btnKokpitModular.classList.toggle('is-active', !isAnalog);
+      dom.btnKokpitModular.setAttribute('aria-selected', isAnalog ? 'false' : 'true');
+    }
+    if (dom.btnKokpitAnalog) {
+      dom.btnKokpitAnalog.classList.toggle('is-active', isAnalog);
+      dom.btnKokpitAnalog.setAttribute('aria-selected', isAnalog ? 'true' : 'false');
+    }
+    if (dom.cockpitModularControls) dom.cockpitModularControls.classList.toggle('is-hidden', isAnalog);
+    if (dom.cockpitAnalogControls) dom.cockpitAnalogControls.classList.toggle('is-hidden', !isAnalog);
+    if (dom.cockpitWidgetsGrid) dom.cockpitWidgetsGrid.classList.toggle('is-hidden', isAnalog);
+    if (dom.cockpitAnalogGrid) {
+      dom.cockpitAnalogGrid.classList.toggle('is-hidden', !isAnalog);
+      dom.cockpitAnalogGrid.setAttribute('data-count', String(state.analogCfg.count));
+    }
+
+    dom.analogCountBtns.forEach(function (btn) {
+      btn.classList.toggle('is-active', Number(btn.getAttribute('data-analog-count')) === state.analogCfg.count);
+    });
+
+    if (isAnalog) {
+      dom.cockpitEditHint.textContent = 'Klepnutím na budík změníš veličinu';
+      ensureAnalogGridBuilt();
+      renderAnalogDials(state.lastEnriched, getE46().Diagnostics ? getE46().Diagnostics.getLimits() : null);
+    } else {
+      syncWidgetsStructure('cockpit', true);
+    }
+    syncCockpitActivePids();
+  }
+
+  function ensureAnalogGridBuilt() {
+    if (!dom.cockpitAnalogGrid) return;
+    var count = state.analogCfg.count;
+    var slots = state.analogCfg.slots.slice(0, count);
+    var buildKey = count + ':' + slots.join(',');
+    if (state.analogGridBuiltKey === buildKey && dom.cockpitAnalogGrid.children.length === count) {
+      return;
+    }
+    state.analogGridBuiltKey = buildKey;
+    state.analogDialCache = {};
+
+    var html = '';
+    for (var i = 0; i < count; i++) {
+      html += '<button type="button" class="analog-dial-card" data-analog-slot="' + i + '" data-pid="' + escapeHtml(slots[i]) + '" aria-label="Změnit veličinu budíku ' + (i + 1) + '"></button>';
+    }
+    dom.cockpitAnalogGrid.innerHTML = html;
+  }
+
+  function getAnalogDialWarnConfig(pid, val, limits) {
+    var Telemetry = getE46().Telemetry;
+    var meta = Telemetry && Telemetry.PID_CATALOG ? Telemetry.PID_CATALOG[pid] : null;
+    if (!meta || val === null || val === undefined || !Number.isFinite(Number(val))) {
+      return { warnThreshold: meta ? meta.defaultWarn : undefined, isWarn: false, warnText: '' };
+    }
+    var num = Number(val);
+    var thr = meta.defaultWarn;
+    var warnText = meta.warnDirection === 'low' ? 'NÍZKÁ HODNOTA' : 'LIMIT PŘEKROČEN';
+
+    if (pid === 'rpm' && limits && Number.isFinite(Number(limits.shiftRpm))) {
+      thr = Number(limits.shiftRpm);
+      warnText = 'ŘAĎTE';
+    } else if (pid === 'coolantC' && limits && Number.isFinite(Number(limits.overheatTemp))) {
+      thr = Number(limits.overheatTemp);
+      warnText = 'PŘEHŘÁTÍ';
+    } else if (pid === 'boostBar') {
+      warnText = 'VYSOKÝ TLAK';
+    }
+
+    var isWarn = meta.warnDirection === 'low' ? num <= thr : num >= thr;
+    return { warnThreshold: thr, isWarn: isWarn, warnText: warnText };
+  }
+
+  function renderAnalogDials(enriched, limits) {
+    var Telemetry = getE46().Telemetry;
+    if (!Telemetry || !dom.cockpitAnalogGrid) return;
+    ensureAnalogGridBuilt();
+
+    var count = state.analogCfg.count;
+    var slots = state.analogCfg.slots;
+    for (var i = 0; i < count; i++) {
+      var pid = slots[i] || DEFAULT_ANALOG_SLOTS[i];
+      var cardEl = dom.cockpitAnalogGrid.querySelector('[data-analog-slot="' + i + '"]');
+      if (!cardEl) continue;
+
+      var val = getWidgetValue(enriched, pid);
+      var meta = Telemetry.PID_CATALOG ? Telemetry.PID_CATALOG[pid] : null;
+      var warnCfg = pid === 'gear'
+        ? { warnThreshold: 6, isWarn: false, warnText: '' }
+        : getAnalogDialWarnConfig(pid, val, limits);
+
+      var formatted = '--';
+      if (val !== null && val !== undefined) {
+        if (pid === 'gear') formatted = String(val);
+        else if (Number.isFinite(Number(val)) && meta) formatted = Number(val).toFixed(meta.decimals);
+      }
+
+      var cacheKey = [i, pid, formatted, warnCfg.isWarn ? '1' : '0', warnCfg.warnThreshold, state.appliedThemeKey].join('|');
+      if (state.analogDialCache[i] === cacheKey) continue;
+      state.analogDialCache[i] = cacheKey;
+
+      cardEl.classList.toggle('is-warn', warnCfg.isWarn);
+      if (typeof Telemetry.renderAnalogDialSVG === 'function') {
+        cardEl.innerHTML = Telemetry.renderAnalogDialSVG(pid, val, warnCfg.isWarn, {
+          compact: count >= 6,
+          warnThreshold: warnCfg.warnThreshold,
+          warnText: warnCfg.warnText
+        });
+      }
+    }
+  }
+
+  function openSwapAnalogPidModal(slotIdx) {
+    var Telemetry = getE46().Telemetry;
+    if (!Telemetry || !Telemetry.PID_CATALOG || !dom.modalSwapAnalog) return;
+    state.analogSwapSlot = slotIdx;
+    var currentPid = state.analogCfg.slots[slotIdx] || DEFAULT_ANALOG_SLOTS[slotIdx];
+    var keys = Object.keys(Telemetry.PID_CATALOG);
+    dom.modalSwapAnalogGrid.innerHTML = keys.map(function (key) {
+      var meta = Telemetry.PID_CATALOG[key];
+      var selected = key === currentPid ? ' is-selected' : '';
+      return (
+        '<button type="button" class="pid-card-btn' + selected + '" data-swap-pid="' + escapeHtml(key) + '">' +
+          '<span class="pid-card-name">' + escapeHtml(meta.label) + '</span>' +
+          '<span class="pid-card-unit tabular">' + escapeHtml(meta.shortLabel + (meta.unit ? ' (' + meta.unit + ')' : '')) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+    dom.modalSwapAnalog.classList.remove('is-hidden');
+  }
+
+  function closeSwapAnalogPidModal() {
+    state.analogSwapSlot = null;
+    if (dom.modalSwapAnalog) dom.modalSwapAnalog.classList.add('is-hidden');
   }
 
   function switchScreen(target) {
@@ -639,8 +871,7 @@
       Core.setActiveTab(target);
     }
     if (target === 'cockpit') {
-      syncCockpitActivePids();
-      syncWidgetsStructure('cockpit', true);
+      syncKokpitModeUI();
     } else if (target === 'telemetry') {
       syncWidgetsStructure('telemetry', true);
     }
@@ -708,7 +939,9 @@
       dom.btnEditCockpit.textContent = editing ? 'Hotovo' : 'Upravit';
       dom.btnEditCockpit.classList.toggle('is-on', editing);
       dom.btnResetCockpit.classList.toggle('is-hidden', !editing);
-      dom.cockpitEditHint.textContent = editing ? 'Upravte budík (✎), velikost (1x1/2x1/2x2), pořadí nebo ho smažte.' : '';
+      if (state.analogCfg.mode === 'modular') {
+        dom.cockpitEditHint.textContent = editing ? 'Upravte budík (✎), velikost (1x1/2x1/2x2), pořadí nebo ho smažte.' : '';
+      }
     } else {
       dom.btnEditTelemetry.textContent = editing ? 'Hotovo' : 'Upravit';
       dom.btnEditTelemetry.classList.toggle('is-on', editing);
@@ -1225,8 +1458,15 @@
       }
       dom.shiftStrip.setAttribute('aria-valuenow', String(activeCount));
 
-      syncWidgetsStructure('cockpit', false);
-      updateWidgetsLiveValues('cockpit', enriched);
+      if (state.analogCfg.mode === 'analog') {
+        if (dom.cockpitAnalogGear) {
+          dom.cockpitAnalogGear.textContent = enriched.gear || 'N';
+        }
+        renderAnalogDials(enriched, limits);
+      } else {
+        syncWidgetsStructure('cockpit', false);
+        updateWidgetsLiveValues('cockpit', enriched);
+      }
     }
 
     // SCREEN 2: ALL DATA (MASTER GRID — 12 LIVE VALUES + PEAK HOLD)
@@ -1557,6 +1797,10 @@
     var saved = Diagnostics.saveLimits(patch);
     populateLimitsForm();
     dom.shiftLimitVal.textContent = String(saved.shiftRpm);
+    state.analogDialCache = {};
+    if (state.lastEnriched && state.lastSafety) {
+      renderTelemetryFrame(state.lastEnriched, state.lastSafety);
+    }
     dom.btnSaveLimits.textContent = 'Uloženo';
     setTimeout(function () {
       dom.btnSaveLimits.textContent = 'Uložit limity';
@@ -1685,7 +1929,63 @@
       }
     });
 
-    // Cockpit & Telemetry Modular Widget Actions
+    // Cockpit & Telemetry Modular Widget Actions + Analog Mode
+    if (dom.btnKokpitModular) {
+      dom.btnKokpitModular.addEventListener('click', function () {
+        state.analogCfg.mode = 'modular';
+        saveAnalogCfg(state.analogCfg);
+        syncKokpitModeUI();
+      });
+    }
+    if (dom.btnKokpitAnalog) {
+      dom.btnKokpitAnalog.addEventListener('click', function () {
+        state.analogCfg.mode = 'analog';
+        saveAnalogCfg(state.analogCfg);
+        syncKokpitModeUI();
+      });
+    }
+    dom.analogCountBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var count = Number(btn.getAttribute('data-analog-count'));
+        if (count === 3 || count === 4 || count === 6) {
+          state.analogCfg.count = count;
+          saveAnalogCfg(state.analogCfg);
+          syncKokpitModeUI();
+        }
+      });
+    });
+    if (dom.cockpitAnalogGrid) {
+      dom.cockpitAnalogGrid.addEventListener('click', function (ev) {
+        var card = ev.target.closest('[data-analog-slot]');
+        if (!card) return;
+        var slotIdx = Number(card.getAttribute('data-analog-slot'));
+        if (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < 6) {
+          openSwapAnalogPidModal(slotIdx);
+        }
+      });
+    }
+    if (dom.modalSwapAnalogGrid) {
+      dom.modalSwapAnalogGrid.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-swap-pid]');
+        if (!btn || state.analogSwapSlot === null) return;
+        var pid = btn.getAttribute('data-swap-pid');
+        var Telemetry = getE46().Telemetry;
+        if (Telemetry && Telemetry.PID_CATALOG && Telemetry.PID_CATALOG[pid]) {
+          state.analogCfg.slots[state.analogSwapSlot] = pid;
+          saveAnalogCfg(state.analogCfg);
+          closeSwapAnalogPidModal();
+          syncKokpitModeUI();
+        }
+      });
+    }
+    if (dom.btnCloseSwapAnalog) dom.btnCloseSwapAnalog.addEventListener('click', closeSwapAnalogPidModal);
+    if (dom.btnCancelSwapAnalog) dom.btnCancelSwapAnalog.addEventListener('click', closeSwapAnalogPidModal);
+    if (dom.modalSwapAnalog) {
+      dom.modalSwapAnalog.addEventListener('click', function (ev) {
+        if (ev.target === dom.modalSwapAnalog) closeSwapAnalogPidModal();
+      });
+    }
+
     dom.btnEditCockpit.addEventListener('click', function () { toggleEditMode('cockpit'); });
     dom.btnEditTelemetry.addEventListener('click', function () { toggleEditMode('telemetry'); });
 
@@ -1847,6 +2147,14 @@
       if (Core) renderConnectionStatus(Core.getConnectionState());
     });
 
+    if (dom.btnToggleIsland) {
+      dom.btnToggleIsland.addEventListener('click', function () {
+        state.islandMode = state.islandMode === 'extra' ? 'auto' : 'extra';
+        saveIslandMode(state.islandMode);
+        applyIslandMode();
+      });
+    }
+
     dom.btnReadDtc.addEventListener('click', handleReadDtcs);
     dom.btnClearDtc.addEventListener('click', function () {
       dom.modalConfirmClear.classList.remove('is-hidden');
@@ -1866,6 +2174,7 @@
       if (ev.key === 'Escape') {
         if (state.themePopoverOpen) setThemePopoverOpen(false);
         if (!dom.modalAddWidget.classList.contains('is-hidden')) closeAddWidgetModal();
+        if (dom.modalSwapAnalog && !dom.modalSwapAnalog.classList.contains('is-hidden')) closeSwapAnalogPidModal();
         if (!dom.modalPaletteStudio.classList.contains('is-hidden')) closePaletteStudio(true);
         if (!dom.modalConfirmClear.classList.contains('is-hidden')) dom.modalConfirmClear.classList.add('is-hidden');
       }
@@ -1970,10 +2279,11 @@
 
   function init() {
     cacheDom();
+    applyIslandMode();
     applyEffectiveTheme('idle');
     populateLimitsForm();
     setSimControlMode('auto');
-    syncWidgetsStructure('cockpit', true);
+    syncKokpitModeUI();
     syncWidgetsStructure('telemetry', true);
     renderDragBestsOnly();
     bindEvents();

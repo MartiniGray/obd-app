@@ -121,21 +121,40 @@
           </div>
         </div>
 
-        <!-- COCKPIT MODULAR TOOLBAR -->
-        <div class="section-toolbar">
-          <div class="section-title-group">
-            <h2 class="section-title">Kokpit · Modulární mřížka</h2>
+        <!-- COCKPIT MODULAR / ANALOG TOOLBAR -->
+        <div class="section-toolbar cockpit-toolbar">
+          <div class="cockpit-toolbar-left">
+            <div class="segmented-control kokpit-mode-switch" id="kokpit-mode-switch" role="tablist" aria-label="Režim kokpitu">
+              <button type="button" id="btn-kokpit-mode-modular" class="seg-btn is-active" role="tab" aria-selected="true">Modulární</button>
+              <button type="button" id="btn-kokpit-mode-analog" class="seg-btn" role="tab" aria-selected="false">Analogové budíky</button>
+            </div>
             <span class="section-hint" id="cockpit-edit-hint"></span>
           </div>
-          <div class="toolbar-actions">
+
+          <div class="toolbar-actions" id="cockpit-modular-controls">
             <button type="button" id="btn-reset-cockpit" class="btn btn-ghost is-hidden">Obnovit výchozí</button>
             <button type="button" id="btn-edit-cockpit" class="btn btn-secondary">Upravit</button>
             <button type="button" id="btn-add-widget-cockpit" class="btn btn-primary">+ Přidat budík</button>
+          </div>
+
+          <div class="toolbar-actions is-hidden" id="cockpit-analog-controls">
+            <div class="segmented-control analog-count-switch" role="group" aria-label="Počet analogových budíků">
+              <button type="button" class="seg-btn" data-analog-count="3">3</button>
+              <button type="button" class="seg-btn" data-analog-count="4">4</button>
+              <button type="button" class="seg-btn is-active" data-analog-count="6">6</button>
+            </div>
+            <div class="analog-gear-badge" title="Zařazený rychlostní stupeň">
+              <span class="metric-label">Stupeň</span>
+              <strong class="tabular" id="cockpit-analog-gear">N</strong>
+            </div>
           </div>
         </div>
 
         <!-- 100% MODULAR DENSE GRID (4-col landscape / 2-col portrait) -->
         <div id="cockpit-widgets-grid" class="widgets-grid widgets-grid-cockpit" data-screen="cockpit"></div>
+
+        <!-- DEDICATED ANALOG DIALS GRID (3 / 4 / 6 ROUND SVG DIALS) -->
+        <div id="cockpit-analog-grid" class="analog-dials-grid is-hidden" data-count="6" aria-label="Analogové budíky"></div>
       </section>
 
       <!-- ===================================================================
@@ -462,6 +481,7 @@
                 <button type="button" id="btn-toggle-wakelock" class="pill-toggle">Wake Lock: VYP</button>
                 <button type="button" id="btn-toggle-audio" class="pill-toggle is-on">Zvuky: ZAP</button>
                 <button type="button" id="btn-toggle-autobov" class="pill-toggle">Auto-BOV: VYP</button>
+                <button type="button" id="btn-toggle-island" class="pill-toggle pill-toggle-wide">Dynamic Island: AUTO</button>
               </div>
             </div>
 
@@ -698,6 +718,25 @@
         <button type="button" id="btn-cancel-palette" class="btn btn-secondary">Zrušit</button>
         <button type="button" id="btn-delete-palette" class="btn btn-danger is-hidden">Smazat</button>
         <button type="button" id="btn-save-palette" class="btn btn-primary">Uložit paletu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SWAP ANALOG DIAL PID (1-TAP) -->
+  <div id="modal-swap-analog-pid" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-swap-analog-title">
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-swap-analog-title" class="section-title">Změnit veličinu budíku</h2>
+          <span class="panel-meta">Klepnutím vyberte nový parametr pro tento budík</span>
+        </div>
+        <button type="button" id="btn-close-swap-analog" class="btn btn-icon" aria-label="Zavřít dialog">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="modal-swap-analog-grid" class="pid-tap-grid"></div>
+      </div>
+      <div class="modal-footer modal-footer-single">
+        <button type="button" id="btn-cancel-swap-analog" class="btn btn-secondary">Zavřít</button>
       </div>
     </div>
   </div>

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'e46-m47n-telemetry-v2';
+const CACHE_NAME = 'e46-m47n-telemetry-v3';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',

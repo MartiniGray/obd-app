@@ -85,6 +85,29 @@ html[data-theme="stealth-cruiser"] {
   --radius-card: 10px;
   --radius-control: 8px;
   --radius-pill: 999px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --island-pad-top: 0px;
+  --island-pad-x: 0px;
+  --vp-pad-top: 10px;
+  --vp-pad-bottom: 74px;
+  --topbar-pad-top: 6px;
+  --topbar-pad-bottom: 6px;
+}
+
+html.island-safe-extra {
+  --island-pad-top: 52px;
+  --island-pad-x: 0px;
+}
+
+@media (orientation: landscape) {
+  html.island-safe-extra {
+    --island-pad-x: 56px;
+    --island-pad-top: 0px;
+  }
 }
 
 html[data-theme="daylight-track"] {
@@ -140,7 +163,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+  padding: calc(max(var(--topbar-pad-top), var(--safe-top), var(--island-pad-top)) + 2px) max(10px, calc(var(--safe-right) + 8px), var(--island-pad-x)) var(--topbar-pad-bottom) max(10px, calc(var(--safe-left) + 8px), var(--island-pad-x));
   background: var(--bg-panel);
   border-bottom: var(--border-width) solid var(--border-color);
 }
@@ -384,7 +407,9 @@ html, body {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--bg-panel);
   border-top: var(--border-width) solid var(--border-color);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: max(6px, calc(var(--safe-left) + 4px), var(--island-pad-x));
+  padding-right: max(6px, calc(var(--safe-right) + 4px), var(--island-pad-x));
+  padding-bottom: calc(max(4px, var(--safe-bottom)) + 2px);
 }
 
 .nav-btn {
@@ -427,7 +452,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px;
+  padding: 8px max(14px, calc(var(--safe-right) + 8px), var(--island-pad-x)) 8px max(14px, calc(var(--safe-left) + 8px), var(--island-pad-x));
   border-bottom: var(--border-width) solid var(--warn);
   background: var(--warn-dim);
   font-size: 13px;
@@ -461,7 +486,7 @@ html[data-theme="drag-race"] .safety-banner {
 /* MAIN VIEWPORT */
 .main-viewport {
   flex: 1;
-  padding: 10px 12px calc(74px + env(safe-area-inset-bottom));
+  padding: var(--vp-pad-top) max(10px, calc(var(--safe-right) + 8px), var(--island-pad-x)) calc(max(12px, var(--safe-bottom)) + var(--vp-pad-bottom)) max(10px, calc(var(--safe-left) + 8px), var(--island-pad-x));
 }
 
 .screen {
@@ -676,7 +701,99 @@ html[data-theme="stealth-cruiser"] .shift-light-panel {
 .toolbar-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.cockpit-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmented-control.kokpit-mode-switch {
+  display: grid;
+  grid-template-columns: auto auto;
+}
+
+.segmented-control.analog-count-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(44px, 1fr));
+}
+
+.segmented-control.analog-count-switch .seg-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+}
+
+.analog-gear-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-panel);
+}
+
+.analog-gear-badge strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--accent-primary);
+}
+
+/* DEDICATED ANALOG DIALS GRID (3 / 4 / 6) */
+.analog-dials-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.analog-dials-grid[data-count="3"] .analog-dial-card:first-child {
+  grid-column: span 2;
+  max-width: 240px;
+  width: 100%;
+  justify-self: center;
+}
+
+.analog-dial-card {
+  position: relative;
+  background: var(--bg-panel);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-card);
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+
+.analog-dial-card:hover {
+  border-color: var(--border-strong);
+}
+
+.analog-dial-card:active {
+  transform: scale(0.985);
+}
+
+.analog-dial-card.is-warn {
+  border-color: var(--alarm-color);
+}
+
+.pill-toggle-wide {
+  grid-column: span 2;
+}
+
+.modal-footer-single {
+  grid-template-columns: 1fr;
 }
 
 /* MODULAR DENSE GRID */
@@ -1589,7 +1706,7 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 12px;
+  padding: max(12px, var(--safe-top), var(--island-pad-top)) max(12px, var(--safe-right), var(--island-pad-x)) max(12px, var(--safe-bottom)) max(12px, var(--safe-left), var(--island-pad-x));
 }
 
 .modal-dialog {
@@ -1746,7 +1863,7 @@ input[type="range"]::-webkit-slider-thumb {
    MOBILE PORTRAIT COMPACT HEADER (390px)
    ========================================================================== */
 @media (max-width: 520px) {
-  .top-bar { padding: max(6px, env(safe-area-inset-top)) 8px 6px; gap: 4px; }
+  .top-bar { gap: 4px; }
   .brand-engine { display: none; }
   .status-pill { padding: 0 8px; gap: 4px; }
   .thermal-pill { padding: 0 8px; font-size: 11px; }
@@ -1760,11 +1877,15 @@ input[type="range"]::-webkit-slider-thumb {
 
 /* ==========================================================================
    CAR-MOUNT LANDSCAPE / TABLET LAYOUT (>= 720px or landscape >= 640px)
+   NOTE: Never overwrite padding shorthand on .top-bar or .main-viewport here!
    ========================================================================== */
 @media (min-width: 720px), (orientation: landscape) and (min-width: 640px) {
+  :root {
+    --vp-pad-top: 10px;
+    --vp-pad-bottom: 6px;
+  }
   .nav-inline { display: flex; }
   .nav-bottom { display: none; }
-  .main-viewport { padding: 12px 16px 20px; }
 
   /* Exact 4-column dense Kokpit matching Image 2 */
   .widgets-grid-cockpit {
@@ -1778,6 +1899,24 @@ input[type="range"]::-webkit-slider-thumb {
   }
   .widget-edit-btn.btn-del {
     grid-column: span 1;
+  }
+
+  /* Analog dials responsive grid on landscape */
+  .analog-dials-grid[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .analog-dials-grid[data-count="3"] .analog-dial-card:first-child {
+    grid-column: auto;
+    max-width: none;
+  }
+  .analog-dials-grid[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .analog-dials-grid[data-count="6"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .analog-dials-grid .e46-dial-wrap {
+    max-width: 210px;
   }
 
   .alldata-grid {
@@ -1810,26 +1949,41 @@ input[type="range"]::-webkit-slider-thumb {
    DASHBOARD LANDSCAPE (e.g. 1024x600) — KEEP TELEMETRY & BLACKBOX ABOVE FOLD
    ========================================================================== */
 @media (orientation: landscape) and (max-height: 640px) and (min-width: 720px) {
-  .main-viewport { padding: 8px 14px 12px; }
+  :root {
+    --vp-pad-top: 8px;
+    --vp-pad-bottom: 4px;
+  }
   .screen { gap: 8px; }
   .panel-card { padding: 10px 12px; gap: 7px; }
   .telemetry-upper-grid { gap: 8px; }
   .boost-mini-halfgauge { width: 124px; }
   .blackbox-dual-svg { height: 104px; }
   .drag-stage-frame { padding: 10px 12px; gap: 10px; }
+  .analog-dials-grid[data-count="6"] .e46-dial-wrap { max-width: 168px; }
 }
 
 /* ==========================================================================
-   IPHONE CAR-MOUNT LANDSCAPE (e.g. 844x390) — FULL COCKPIT & DRAG IN VIEWPORT
+   IPHONE CAR-MOUNT LANDSCAPE (844x390 / 852x393 with Dynamic Island safe-area)
    ========================================================================== */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 640px) {
-  .top-bar { padding: 4px 10px; gap: 6px; }
+  :root {
+    --topbar-pad-top: 4px;
+    --topbar-pad-bottom: 4px;
+    --vp-pad-top: 6px;
+    --vp-pad-bottom: 2px;
+  }
+  .top-bar { gap: 5px; }
   .brand-engine { display: none; }
-  .main-viewport { padding: 6px 10px 8px; }
+  .theme-switch-tag { display: none; }
+  .nav-inline { gap: 2px; }
+  .nav-inline .nav-btn { padding: 0 8px; font-size: 11px; }
+  .status-pill, .thermal-pill { padding: 0 8px; font-size: 11px; }
+  .theme-switch-btn { padding: 4px 8px; gap: 5px; }
   .screen { gap: 6px; }
 
-  .shift-light-panel { padding: 5px 10px; gap: 4px; }
-  .shift-seg { height: 10px; }
+  .shift-light-panel { padding: 4px 10px; gap: 2px; }
+  .shift-light-header .panel-meta { display: none; }
+  .shift-seg { height: 9px; }
 
   .section-toolbar { gap: 6px; }
   .widgets-grid { gap: 6px; }
@@ -1842,7 +1996,16 @@ input[type="range"]::-webkit-slider-thumb {
   .e46-half-svg { max-width: 118px; }
   .e46-wg-spark-svg { height: 32px; }
 
-  /* Drag Race on 844x390: Timer + START button + Splits all visible */
+  /* Analog dials fit cleanly above 393px fold with Dynamic Island safe-area */
+  .cockpit-toolbar { flex-wrap: nowrap; }
+  .cockpit-toolbar .section-hint { display: none; }
+  .analog-dials-grid { gap: 5px; }
+  .analog-dial-card { padding: 3px; }
+  .analog-dials-grid[data-count="3"] .e46-dial-wrap { max-width: 168px; }
+  .analog-dials-grid[data-count="4"] .e46-dial-wrap { max-width: 152px; }
+  .analog-dials-grid[data-count="6"] .e46-dial-wrap { max-width: 94px; }
+
+  /* Drag Race on 844x390 / 852x393: Timer + START button + Splits all visible */
   .drag-stage-frame { padding: 8px 10px; gap: 6px; }
   .semaphore-bar { padding-bottom: 5px; gap: 8px; }
   .sema-lamp { width: 18px; height: 18px; }
