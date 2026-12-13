@@ -6,10 +6,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#080808">
-  <title>BMW E46 318d M47N · Telemetrie</title>
+  <title>OBD 2.0 · Telemetrie</title>
   <link rel="manifest" href="./manifest.json">
-  <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -20,10 +20,10 @@
     <!-- TOP INSTRUMENT HEADER -->
     <header class="top-bar" role="banner">
       <div class="top-bar-left">
-        <div class="cluster-brand">
-          <span class="brand-code">BMW E46 <span class="brand-sub">318d</span></span>
-          <span class="brand-engine">M47N · DDE 5.0</span>
-        </div>
+        <button type="button" id="btn-header-garage" class="cluster-brand cluster-brand-btn" title="Otevřít Moji garáž & VIN" aria-label="Otevřít Moji garáž">
+          <span class="brand-code" id="header-car-name">BMW E46 318d</span>
+          <span class="brand-engine" id="header-car-sub">M47N · DDE 5.0</span>
+        </button>
         <button type="button" id="btn-top-status" class="status-pill status-demo" aria-label="Stav připojení OBD">
           <span class="status-dot" aria-hidden="true"></span>
           <span id="top-status-text">DEMO</span>
@@ -34,14 +34,14 @@
       <nav class="nav-inline" aria-label="Hlavní navigace">
         <button type="button" class="nav-btn is-active" data-nav="cockpit">Kokpit</button>
         <button type="button" class="nav-btn" data-nav="alldata">All Data</button>
-        <button type="button" class="nav-btn" data-nav="drag">Drag Race</button>
-        <button type="button" class="nav-btn" data-nav="telemetry">Turbo</button>
+        <button type="button" class="nav-btn" data-nav="drag">Jízda</button>
+        <button type="button" class="nav-btn" id="nav-inline-telemetry" data-nav="telemetry">Turbo</button>
         <button type="button" class="nav-btn" data-nav="diagnostics">Diagnostika</button>
       </nav>
 
       <div class="top-bar-right">
-        <!-- QUIET CORNER THERMAL STATUS PILL -->
-        <div id="corner-thermal-pill" class="thermal-pill thermal-optimal" title="Teplota chladicí kapaliny">
+        <!-- QUIET CORNER THERMAL STATUS PILL (Blue < 75°C / Green >= 75°C / Red >= 98°C) -->
+        <div id="corner-thermal-pill" class="thermal-pill thermal-optimal" data-thermal="ready" title="Teplota chladicí kapaliny (75 °C práh připravenosti)">
           <span class="thermal-temp tabular" id="corner-temp-val">-- °C</span>
           <span class="thermal-label" id="corner-temp-label">OPT</span>
         </div>
@@ -98,7 +98,7 @@
     <main class="main-viewport">
 
       <!-- ===================================================================
-           SCREEN 1: KOKPIT (100% MODULAR DENSE GRID)
+           SCREEN 1: KOKPIT (100% MODULAR DENSE GRID + ANALOG DIALS)
            =================================================================== -->
       <section id="screen-cockpit" class="screen is-active" aria-label="Kokpit">
         <!-- FULL-WIDTH MULTI-COLOR LED SHIFT LIGHT BAR (hidden in stealth-cruiser) -->
@@ -128,6 +128,7 @@
               <button type="button" id="btn-kokpit-mode-modular" class="seg-btn is-active" role="tab" aria-selected="true">Modulární</button>
               <button type="button" id="btn-kokpit-mode-analog" class="seg-btn" role="tab" aria-selected="false">Analogové budíky</button>
             </div>
+            <button type="button" id="btn-cockpit-rec" class="pill-toggle rec-pill" title="Spustit nebo ukončit záznam GPS + telemetrie jízdy">● Záznam trasy</button>
             <span class="section-hint" id="cockpit-edit-hint"></span>
           </div>
 
@@ -150,7 +151,7 @@
           </div>
         </div>
 
-        <!-- 100% MODULAR DENSE GRID (4-col landscape / 2-col portrait) -->
+        <!-- 100% MODULAR DENSE GRID -->
         <div id="cockpit-widgets-grid" class="widgets-grid widgets-grid-cockpit" data-screen="cockpit"></div>
 
         <!-- DEDICATED ANALOG DIALS GRID (3 / 4 / 6 ROUND SVG DIALS) -->
@@ -158,13 +159,13 @@
       </section>
 
       <!-- ===================================================================
-           SCREEN 2: ALL DATA (MASTER GRID — 12 LIVE VALUES + PEAK HOLD)
+           SCREEN 2: ALL DATA (MASTER GRID — DYNAMIC SENSOR SET + G-FORCE)
            =================================================================== -->
       <section id="screen-alldata" class="screen" aria-label="All Data Master Grid">
         <div class="section-toolbar">
           <div class="section-title-group">
             <h2 class="section-title">All Data · Kompletní telemetrie</h2>
-            <span class="section-hint">Všech 12 živých hodnot motoru M47N na jedné obrazovce</span>
+            <span class="section-hint" id="alldata-subtitle">Živé hodnoty motoru podle podporovaných OBD PIDů</span>
           </div>
           <div class="toolbar-actions">
             <button type="button" id="btn-alldata-peak-toggle" class="pill-toggle is-on">Peak Hold (Min/Max): ZAP</button>
@@ -197,7 +198,7 @@
             <div class="master-peak tabular" id="ad-peak-target">DEFICIT 0.00 bar</div>
           </article>
 
-          <article class="master-card" data-master="coolantC">
+          <article class="master-card" data-master="coolantC" data-thermal="ready">
             <div class="master-head"><span class="metric-label">Teplota vody</span><span class="master-unit">°C</span></div>
             <div class="master-val tabular" id="ad-coolant">--</div>
             <div class="master-peak tabular" id="ad-peak-coolant">MIN -- · MAX --</div>
@@ -228,7 +229,7 @@
           </article>
 
           <article class="master-card" data-master="gear">
-            <div class="master-head"><span class="metric-label">Zařazený stupeň</span><span class="master-unit">Getrag 5M</span></div>
+            <div class="master-head"><span class="metric-label">Zařazený stupeň</span><span class="master-unit" id="ad-gear-unit">5M</span></div>
             <div class="master-val tabular" id="ad-gear">N</div>
             <div class="master-peak tabular" id="ad-peak-gear">MAX STUPEŇ --</div>
           </article>
@@ -239,8 +240,14 @@
             <div class="master-peak tabular" id="ad-peak-fuel">MIN -- · MAX --</div>
           </article>
 
+          <article class="master-card" data-master="gForce">
+            <div class="master-head"><span class="metric-label">Přetížení G-Force</span><span class="master-unit">G</span></div>
+            <div class="master-val tabular" id="ad-gforce">0.00</div>
+            <div class="master-peak tabular" id="ad-peak-gforce">MAX --</div>
+          </article>
+
           <article class="master-card" data-master="engineStatus">
-            <div class="master-head"><span class="metric-label">Stav motoru / DTC</span><span class="master-unit">DDE 5.0</span></div>
+            <div class="master-head"><span class="metric-label">Stav motoru / DTC</span><span class="master-unit" id="ad-ecu-unit">OBD-II</span></div>
             <div class="master-val master-val-sm" id="ad-engine-status">OK · 0 DTC</div>
             <div class="master-peak" id="ad-engine-detail">Teplota i tlak v normě</div>
           </article>
@@ -248,11 +255,23 @@
       </section>
 
       <!-- ===================================================================
-           SCREEN 3: DRAG RACE (AUTO drag-race THEME + SEMAPHORE COUNTDOWN)
+           SCREEN 3: JÍZDA (DRAG RACE CHRONOMETR + TOUGE TRASY & MAPA)
            =================================================================== -->
-      <section id="screen-drag" class="screen" aria-label="Drag Race Chronometr">
-        <div class="drag-stage-frame">
-          <!-- CIRCULAR LAUNCH COUNTDOWN SEMAPHORE LIGHTS -->
+      <section id="screen-drag" class="screen" aria-label="Jízda: Drag Race a Trasy">
+        <div class="section-toolbar ride-subnav-toolbar">
+          <div class="segmented-control" role="tablist" aria-label="Režim jízdy">
+            <button type="button" id="btn-ride-sub-drag" class="seg-btn is-active" role="tab" aria-selected="true">Drag Race</button>
+            <button type="button" id="btn-ride-sub-map" class="seg-btn" role="tab" aria-selected="false">Trasy &amp; Mapa</button>
+          </div>
+          <div class="toolbar-actions">
+            <span class="panel-meta tabular is-hidden" id="trip-rec-live">0.00 km · 00:00</span>
+            <button type="button" id="btn-trip-rec" class="pill-toggle rec-pill">● Spustit záznam jízdy</button>
+            <button type="button" id="btn-demo-touge" class="btn btn-accent">Ukázková Touge jízda</button>
+          </div>
+        </div>
+
+        <!-- SUBVIEW A: DRAG RACE -->
+        <div id="ride-subview-drag" class="drag-stage-frame">
           <div class="semaphore-bar">
             <div class="semaphore-lights" id="drag-semaphore" aria-label="Startovní semafor">
               <span class="sema-lamp lamp-red" data-lamp="0"></span>
@@ -265,7 +284,6 @@
           </div>
 
           <div class="drag-board">
-            <!-- LEFT: GIANT TIMER + CONTROLS -->
             <div class="drag-left-col">
               <div class="drag-timer-box">
                 <span class="metric-label">Čas rozjezdu</span>
@@ -279,7 +297,6 @@
               </div>
             </div>
 
-            <!-- RIGHT: SPLITS + BEST + LIVE SPEED / RPM -->
             <div class="drag-right-col">
               <div class="drag-metrics-grid">
                 <div class="split-card" id="split-card-50">
@@ -319,17 +336,68 @@
             </div>
           </div>
         </div>
+
+        <!-- SUBVIEW B: TRASY & TELEMETRICKÁ MAPA (LAZY LEAFLET + OPEN-METEO + LOGBOOK) -->
+        <div id="ride-subview-map" class="trip-map-layout is-hidden">
+          <div class="panel-card trip-viewer-card">
+            <div class="panel-card-header">
+              <div>
+                <h2 class="section-title" id="trip-map-title">Telemetrická mapa jízdy</h2>
+                <span class="panel-meta tabular" id="trip-map-meta">Vyberte jízdu z historie nebo spusťte „Ukázková Touge jízda“.</span>
+              </div>
+              <div class="toolbar-actions">
+                <button type="button" id="btn-trip-refine-alt" class="btn btn-secondary" disabled>Zpřesnit výšku</button>
+                <button type="button" id="btn-trip-gpx" class="btn btn-secondary" disabled>Export GPX</button>
+                <button type="button" id="btn-trip-csv" class="btn btn-primary" disabled>Export CSV</button>
+              </div>
+            </div>
+
+            <div class="trip-controls-bar">
+              <div class="chip-row" id="trip-tile-chips" aria-label="Typ mapy">
+                <button type="button" class="chip-btn is-selected" data-tile="dark">Tmavá</button>
+                <button type="button" class="chip-btn" data-tile="osm">OSM</button>
+                <button type="button" class="chip-btn" data-tile="topo">Topo</button>
+              </div>
+              <div class="chip-row" id="trip-metric-chips" aria-label="Barevná stopa">
+                <button type="button" class="chip-btn is-selected" data-metric="speed">Rychlost</button>
+                <button type="button" class="chip-btn" id="btn-trip-metric-boost" data-metric="boost">Turbo</button>
+                <button type="button" class="chip-btn" data-metric="fuel">Spotřeba</button>
+                <button type="button" class="chip-btn" data-metric="gforce">G-Force</button>
+              </div>
+            </div>
+
+            <div id="trip-poi-row" class="trip-poi-row"></div>
+
+            <div id="trip-leaflet-map" class="trip-leaflet-map">
+              <div class="empty-state">Zatím není vybraná žádná trasa.</div>
+            </div>
+
+            <div id="trip-elevation-wrap" class="trip-elevation-wrap"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-card-header">
+              <div>
+                <h2 class="section-title">Touge Logbook · Uložené jízdy</h2>
+                <span class="panel-meta">Trvalé offline úložiště v IndexedDB prohlížeče</span>
+              </div>
+            </div>
+            <div id="trip-logbook-list" class="trip-logbook-list">
+              <div class="empty-state">Zatím žádné uložené jízdy.</div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ===================================================================
-           SCREEN 4: TURBO & TELEMETRIE (BOOST HALF-GAUGE + 60s DUAL-TRACE)
+           SCREEN 4: TURBO & TELEMETRIE (ADAPTS AUTOMATICALLY FOR N/A ENGINES)
            =================================================================== -->
       <section id="screen-telemetry" class="screen" aria-label="Turbo a Telemetrie">
         <div class="telemetry-upper-grid">
-          <!-- BOOST PRESSURE CARD -->
-          <div class="panel-card boost-telemetry-card">
+          <!-- BOOST PRESSURE CARD (auto-hidden when !hasTurbo) -->
+          <div class="panel-card boost-telemetry-card" id="card-boost-telemetry">
             <div class="panel-card-header">
-              <h2 class="section-title">Boost Pressure (GT1749V)</h2>
+              <h2 class="section-title">Boost Pressure</h2>
               <span class="panel-meta tabular">Peak Hold: <strong id="tel-boost-peak">0.00 bar</strong></span>
             </div>
             <div class="boost-card-body">
@@ -365,13 +433,13 @@
           </div>
 
           <!-- MAF & INTAKE AIR CARD -->
-          <div class="panel-card">
+          <div class="panel-card" id="card-maf-intake">
             <div class="panel-card-header">
-              <h2 class="section-title">MAF &amp; Intake</h2>
+              <h2 class="section-title" id="tel-intake-title">MAF &amp; Intake</h2>
               <span class="panel-meta tabular" id="tel-load-val">Zátěž 0 %</span>
             </div>
             <div class="dual-metric-row">
-              <div>
+              <div id="tel-maf-block">
                 <span class="metric-label">MAF průtok</span>
                 <div class="metric-value-md tabular" id="tel-maf-gs">0.0 <small>g/s</small></div>
               </div>
@@ -382,7 +450,7 @@
             </div>
           </div>
 
-          <!-- TURBO LEAK DETECTOR CARD -->
+          <!-- TURBO LEAK DETECTOR CARD (auto-hidden when !hasTurbo) -->
           <div class="panel-card" id="card-boost-leak">
             <div class="panel-card-header">
               <h2 class="section-title">Turbo Leak Detector</h2>
@@ -413,14 +481,14 @@
             <div class="blackbox-header-right">
               <div class="trace-legend">
                 <span class="legend-item"><i class="legend-dot legend-rpm"></i>RPM</span>
-                <span class="legend-item"><i class="legend-dot legend-boost"></i>Boost BAR</span>
+                <span class="legend-item" id="bb-legend-second"><i class="legend-dot legend-boost"></i>Boost BAR</span>
               </div>
               <button type="button" id="btn-export-csv" class="btn btn-primary">EXPORT CSV</button>
             </div>
           </div>
 
           <div class="blackbox-chart-wrap" id="blackbox-chart-wrap">
-            <svg id="blackbox-dual-svg" class="blackbox-dual-svg" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Živý 60s graf RPM a tlaku turba"></svg>
+            <svg id="blackbox-dual-svg" class="blackbox-dual-svg" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Živý 60s graf telemetrie"></svg>
           </div>
         </div>
 
@@ -441,17 +509,81 @@
       </section>
 
       <!-- ===================================================================
-           SCREEN 5: DIAGNOSTIKA & SIMULÁTOR (BALANCED 2-COL LANDSCAPE)
+           SCREEN 5: DIAGNOSTIKA, MOJE GARÁŽ (VIN) & SIMULÁTOR
            =================================================================== -->
-      <section id="screen-diagnostics" class="screen" aria-label="Diagnostika a Simulátor">
+      <section id="screen-diagnostics" class="screen" aria-label="Diagnostika a Moje garáž">
         <div class="diag-two-col">
-          <!-- LEFT COLUMN: DTC + CUSTOM PALETTE STUDIO + CONNECTION + LIMITS -->
+          <!-- LEFT COLUMN: GARAGE + DTC + BLE/G-FORCE + PALETTES + LIMITS -->
           <div class="diag-col">
+            <!-- MOJE GARÁŽ & VIN DEKODÉR -->
+            <div class="panel-card" id="card-garage">
+              <div class="panel-card-header">
+                <div>
+                  <h2 class="section-title">Moje garáž &amp; VIN Dekodér</h2>
+                  <span class="panel-meta">NHTSA vPIC API + offline WMI cache + OBD PID detekce</span>
+                </div>
+                <span class="status-tag tag-ok" id="garage-active-badge">TURBO</span>
+              </div>
+
+              <div class="garage-select-row">
+                <select id="garage-vehicle-select" class="input-field" aria-label="Vybrat vozidlo z garáže"></select>
+                <button type="button" id="btn-garage-delete" class="btn btn-danger is-hidden">Smazat</button>
+              </div>
+
+              <div class="garage-vin-row">
+                <input type="text" id="garage-vin-input" maxlength="17" class="input-field tabular" placeholder="Zadejte 17místné VIN (např. WBAEU...)" aria-label="VIN kód vozidla">
+                <button type="button" id="btn-garage-decode-vin" class="btn btn-primary">Dekódovat VIN</button>
+                <button type="button" id="btn-garage-obd-vin" class="btn btn-secondary" title="Vyčíst VIN z OBD portu (Mode 09 02)">OBD VIN</button>
+              </div>
+              <div class="panel-meta" id="garage-vin-status"></div>
+
+              <details class="garage-edit-details">
+                <summary class="garage-edit-summary">Upravit parametry aktivního vozu (palivo, turbo, otáčky)</summary>
+                <div class="limits-grid" style="margin-top:8px;">
+                  <label class="field-box">
+                    <span class="metric-label">Název vozu</span>
+                    <input type="text" id="garage-edit-name" maxlength="28" class="input-field">
+                  </label>
+                  <label class="field-box">
+                    <span class="metric-label">Palivo</span>
+                    <select id="garage-edit-fuel" class="input-field">
+                      <option value="diesel">Diesel</option>
+                      <option value="gasoline">Benzín</option>
+                    </select>
+                  </label>
+                  <label class="field-box">
+                    <span class="metric-label">Přeplňování</span>
+                    <select id="garage-edit-turbo" class="input-field">
+                      <option value="1">Turbo (Ano)</option>
+                      <option value="0">Atmosféra (Ne)</option>
+                    </select>
+                  </label>
+                  <label class="field-box">
+                    <span class="metric-label">Objem (L)</span>
+                    <input type="number" id="garage-edit-disp" min="0.6" max="8.0" step="0.1" class="input-field tabular">
+                  </label>
+                  <label class="field-box">
+                    <span class="metric-label">Max rozsah RPM</span>
+                    <input type="number" id="garage-edit-rpmmax" min="4500" max="9000" step="250" class="input-field tabular">
+                  </label>
+                  <label class="field-box">
+                    <span class="metric-label">Shift Light RPM</span>
+                    <input type="number" id="garage-edit-shiftrpm" min="3000" max="8500" step="50" class="input-field tabular">
+                  </label>
+                </div>
+                <div class="accordion-actions">
+                  <button type="button" id="btn-garage-save" class="btn btn-primary">Uložit parametry vozu</button>
+                </div>
+              </details>
+
+              <div id="garage-pids-badges" class="pid-badges-row"></div>
+            </div>
+
             <!-- DTC FAULT CODES -->
             <div class="panel-card">
               <div class="panel-card-header">
                 <div>
-                  <h2 class="section-title">DTC Fault Codes (DDE 5.0)</h2>
+                  <h2 class="section-title" id="dtc-card-title">DTC Fault Codes (OBD-II)</h2>
                   <span class="panel-meta" id="dtc-summary-meta">Čtení a mazání chybových kódů (Mode 03/04)</span>
                 </div>
                 <span class="status-tag" id="diag-conn-badge">DEMO</span>
@@ -467,21 +599,25 @@
               </div>
             </div>
 
-            <!-- OBD BLE & SYSTEM TOGGLES -->
+            <!-- OBD BLE, AUDIO & G-FORCE CONTROLS -->
             <div class="panel-card">
               <div class="panel-card-header">
                 <div>
-                  <h2 class="section-title">OBD-II adaptér &amp; Audio</h2>
+                  <h2 class="section-title">OBD-II adaptér, Audio &amp; G-Force</h2>
                   <p class="panel-meta" id="diag-conn-detail">Demo režim aktivní (offline simulátor)</p>
                 </div>
               </div>
-              <button type="button" id="btn-ble-connect" class="btn btn-primary btn-ble-hero">Připojit Veepeak BLE</button>
+              <button type="button" id="btn-ble-connect" class="btn btn-primary btn-ble-hero">Připojit OBD-II BLE</button>
               <div class="toggle-pills-grid">
                 <button type="button" id="btn-toggle-demo" class="pill-toggle is-on">Demo: ZAP</button>
                 <button type="button" id="btn-toggle-wakelock" class="pill-toggle">Wake Lock: VYP</button>
                 <button type="button" id="btn-toggle-audio" class="pill-toggle is-on">Zvuky: ZAP</button>
                 <button type="button" id="btn-toggle-autobov" class="pill-toggle">Auto-BOV: VYP</button>
                 <button type="button" id="btn-toggle-island" class="pill-toggle pill-toggle-wide">Dynamic Island: AUTO</button>
+              </div>
+              <div class="toolbar-actions" style="margin-top:4px;">
+                <button type="button" id="btn-gforce-perm" class="btn btn-secondary">Kalibrovat / Povolit G-Force</button>
+                <button type="button" id="btn-gforce-reset" class="btn btn-ghost">Reset G-špiček</button>
               </div>
             </div>
 
@@ -490,7 +626,7 @@
               <div class="panel-card-header">
                 <div>
                   <h2 class="section-title">Vlastní barevné palety</h2>
-                  <span class="panel-meta">Vytvořte si vlastní motiv přesně k interiéru E46</span>
+                  <span class="panel-meta">Vytvořte si vlastní motiv přesně k interiéru vozu</span>
                 </div>
                 <button type="button" id="btn-open-palette-studio" class="btn btn-accent">+ Vlastní paleta</button>
               </div>
@@ -502,7 +638,7 @@
               <summary class="accordion-summary">
                 <div>
                   <h2 class="section-title">Bezpečnostní limity motoru</h2>
-                  <span class="panel-meta">Studený motor, přehřátí, Shift Light a únik tlaku</span>
+                  <span class="panel-meta">Práh ohřátí (75 °C), přehřátí, Shift Light a únik tlaku</span>
                 </div>
                 <span class="accordion-chevron" aria-hidden="true">▾</span>
               </summary>
@@ -510,23 +646,23 @@
                 <form id="limits-form" class="limits-grid" novalidate>
                   <label class="field-box">
                     <span class="metric-label">Studený motor pod (°C)</span>
-                    <input type="number" id="limit-cold-temp" min="20" max="85" step="1" class="input-field tabular">
+                    <input type="number" id="limit-cold-temp" min="30" max="90" step="1" class="input-field tabular">
                   </label>
                   <label class="field-box">
                     <span class="metric-label">Max RPM za studena</span>
-                    <input type="number" id="limit-cold-rpm" min="1500" max="4000" step="50" class="input-field tabular">
+                    <input type="number" id="limit-cold-rpm" min="1500" max="4500" step="50" class="input-field tabular">
                   </label>
                   <label class="field-box">
                     <span class="metric-label">Limit přehřátí (°C)</span>
-                    <input type="number" id="limit-overheat" min="85" max="125" step="1" class="input-field tabular">
+                    <input type="number" id="limit-overheat" min="85" max="120" step="1" class="input-field tabular">
                   </label>
                   <label class="field-box">
                     <span class="metric-label">Shift Light (RPM)</span>
-                    <input type="number" id="limit-shift-rpm" min="2500" max="5200" step="50" class="input-field tabular">
+                    <input type="number" id="limit-shift-rpm" min="2800" max="8500" step="50" class="input-field tabular">
                   </label>
                   <label class="field-box field-box-wide">
                     <span class="metric-label">Pokles tlaku úniku (bar)</span>
-                    <input type="number" id="limit-leak-drop" min="0.15" max="1.20" step="0.05" class="input-field tabular">
+                    <input type="number" id="limit-leak-drop" min="0.10" max="1.00" step="0.05" class="input-field tabular">
                   </label>
                 </form>
                 <div class="accordion-actions">
@@ -536,13 +672,13 @@
             </details>
           </div>
 
-          <!-- RIGHT COLUMN: SIMULATOR & TEST BENCH -->
-          <div class="diag-col">
+          <!-- RIGHT COLUMN: DEMO SIMULATOR & TEST BENCH (SEPARABLE MODULE) -->
+          <div class="diag-col" id="card-simulator">
             <div class="panel-card">
               <div class="panel-card-header">
                 <div>
                   <h2 class="section-title">Simulator &amp; Test Bench</h2>
-                  <span class="panel-meta">Živé posuvníky + rychlé testy bez OBD adaptéru</span>
+                  <span class="panel-meta">Živé posuvníky + přepnutí auta BMW E46 ↔ Suzuki Jimny</span>
                 </div>
                 <div class="segmented-control" role="group" aria-label="Režim simulátoru">
                   <button type="button" id="btn-sim-mode-auto" class="seg-btn is-active">Auto jízda</button>
@@ -550,44 +686,53 @@
                 </div>
               </div>
 
-              <button type="button" id="btn-sim-launch" class="btn btn-accent">Auto 0–100 km/h Launch Simulace</button>
+              <!-- 1-TAP DEMO VEHICLE PRESET SWITCHER -->
+              <div class="demo-car-switch">
+                <button type="button" id="btn-demo-car-e46" class="btn btn-secondary is-on">BMW E46 318d (Turbo)</button>
+                <button type="button" id="btn-demo-car-jimny" class="btn btn-secondary">Suzuki Jimny 1.3 (Atmosféra)</button>
+              </div>
+
+              <div class="demo-actions-pair">
+                <button type="button" id="btn-sim-launch" class="btn btn-accent">0–100 km/h Launch Simulace</button>
+                <button type="button" id="btn-sim-touge" class="btn btn-primary">Ukázková Touge mapa</button>
+              </div>
 
               <!-- MANUAL SLIDERS -->
               <div id="sim-manual-sliders" class="sliders-grid">
                 <label class="slider-box">
                   <div class="slider-head">
                     <span class="metric-label">Otáčky (RPM)</span>
-                    <span class="tabular" id="sim-val-rpm">830</span>
+                    <span class="tabular" id="sim-val-rpm">1800</span>
                   </div>
-                  <input type="range" id="sim-rpm" min="750" max="5000" step="25" value="830">
+                  <input type="range" id="sim-rpm" min="750" max="7500" step="25" value="1800">
                 </label>
                 <label class="slider-box">
                   <div class="slider-head">
                     <span class="metric-label">Rychlost (km/h)</span>
-                    <span class="tabular" id="sim-val-speed">0</span>
+                    <span class="tabular" id="sim-val-speed">62</span>
                   </div>
-                  <input type="range" id="sim-speed" min="0" max="210" step="1" value="0">
+                  <input type="range" id="sim-speed" min="0" max="210" step="1" value="62">
                 </label>
                 <label class="slider-box">
                   <div class="slider-head">
                     <span class="metric-label">Tlak turba (bar)</span>
-                    <span class="tabular" id="sim-val-boost">0.05</span>
+                    <span class="tabular" id="sim-val-boost">0.55</span>
                   </div>
-                  <input type="range" id="sim-boost" min="-0.1" max="1.65" step="0.05" value="0.05">
+                  <input type="range" id="sim-boost" min="-0.5" max="1.65" step="0.05" value="0.55">
                 </label>
                 <label class="slider-box">
                   <div class="slider-head">
                     <span class="metric-label">Teplota vody (°C)</span>
-                    <span class="tabular" id="sim-val-coolant">88</span>
+                    <span class="tabular" id="sim-val-coolant">79</span>
                   </div>
-                  <input type="range" id="sim-coolant" min="25" max="115" step="1" value="88">
+                  <input type="range" id="sim-coolant" min="25" max="115" step="1" value="79">
                 </label>
                 <label class="slider-box">
                   <div class="slider-head">
                     <span class="metric-label">MAF (g/s)</span>
-                    <span class="tabular" id="sim-val-maf">14</span>
+                    <span class="tabular" id="sim-val-maf">36</span>
                   </div>
-                  <input type="range" id="sim-maf" min="5" max="135" step="1" value="14">
+                  <input type="range" id="sim-maf" min="5" max="135" step="1" value="36">
                 </label>
                 <label class="slider-box">
                   <div class="slider-head">
@@ -617,13 +762,13 @@
     <nav class="nav-bottom" aria-label="Spodní navigace">
       <button type="button" class="nav-btn is-active" data-nav="cockpit">Kokpit</button>
       <button type="button" class="nav-btn" data-nav="alldata">All Data</button>
-      <button type="button" class="nav-btn" data-nav="drag">Drag</button>
-      <button type="button" class="nav-btn" data-nav="telemetry">Turbo</button>
+      <button type="button" class="nav-btn" data-nav="drag">Jízda</button>
+      <button type="button" class="nav-btn" id="nav-bottom-telemetry" data-nav="telemetry">Turbo</button>
       <button type="button" class="nav-btn" data-nav="diagnostics">Diag</button>
     </nav>
   </div>
 
-  <!-- MODAL: ADD / EDIT CUSTOM GAUGE (10 PIDS, 5 STYLES, 3 SIZES) -->
+  <!-- MODAL: ADD / EDIT CUSTOM GAUGE -->
   <div id="modal-add-widget" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-title">
     <div class="modal-dialog">
       <div class="modal-header">
@@ -673,7 +818,7 @@
     </div>
   </div>
 
-  <!-- MODAL: CUSTOM PALETTE STUDIO (+ Vlastní paleta) -->
+  <!-- MODAL: CUSTOM PALETTE STUDIO -->
   <div id="modal-palette-studio" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-palette-title">
     <div class="modal-dialog modal-dialog-sm">
       <div class="modal-header">
@@ -749,7 +894,7 @@
         <button type="button" id="btn-close-clear-modal" class="btn btn-icon" aria-label="Zavřít dialog">✕</button>
       </div>
       <div class="modal-body">
-        <p class="panel-desc">Příkaz Mode <code>04</code> vymaže uložené chybové kódy a resetuje emisní readiness monitory v jednotce BMW M47N. Používejte pouze při stojícím vozidle.</p>
+        <p class="panel-desc">Příkaz Mode <code>04</code> vymaže uložené chybové kódy a resetuje emisní readiness monitory v řídicí jednotce. Používejte pouze při stojícím vozidle.</p>
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-cancel-clear-dtc" class="btn btn-secondary">Zrušit</button>
@@ -759,9 +904,14 @@
   </div>
 
   <!-- SCRIPTS IN STRICT CONTRACT ORDER -->
+  <script src="./db-store.js"></script>
+  <script src="./vin-garage.js"></script>
+  <script src="./gforce-engine.js"></script>
   <script src="./ble-core.js"></script>
   <script src="./telemetry-engine.js"></script>
   <script src="./diagnostics-guard.js"></script>
+  <script src="./trip-recorder.js"></script>
+  <script src="./demo-sim.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

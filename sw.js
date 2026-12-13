@@ -1,16 +1,26 @@
 'use strict';
 
-const CACHE_NAME = 'e46-m47n-telemetry-v3';
+const CACHE_NAME = 'obd2-telemetry-v4';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
   './style.css',
-  './app.js',
+  './db-store.js',
+  './vin-garage.js',
+  './gforce-engine.js',
   './ble-core.js',
   './telemetry-engine.js',
   './diagnostics-guard.js',
+  './trip-recorder.js',
+  './demo-sim.js',
+  './app.js',
   './manifest.json',
-  './icon.svg'
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png',
+  './icon.svg',
+  './lib/leaflet/leaflet.js',
+  './lib/leaflet/leaflet.css'
 ];
 
 self.addEventListener('install', (event) => {
@@ -46,9 +56,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (!request || request.method !== 'GET') {
-    return;
-  }
+  if (!request || request.method !== 'GET') return;
 
   let url;
   try {
@@ -57,41 +65,54 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.origin !== self.location.origin) {
-    return;
-  }
+  // Only intercept same-origin app shell; external APIs/tiles go direct to network
+  if (url.origin !== self.location.origin) return;
 
-  event.respondWith(networkFirstWithCacheFallback(request));
+  event.respondWith(staleWhileRevalidateWithTimeout(request));
 });
 
-async function networkFirstWithCacheFallback(request) {
-  const cache = await caches.open(CACHE_NAME);
-
-  try {
-    const networkResponse = await fetch(request);
-    if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-      cache.put(request, networkResponse.clone()).catch(() => {});
-    }
-    return networkResponse;
-  } catch (_) {
-    const cachedExact = await cache.match(request, { ignoreSearch: true });
-    if (cachedExact) {
-      return cachedExact;
-    }
-
-    if (request.mode === 'navigate' || (request.headers.get('accept') || '').includes('text/html')) {
-      const cachedIndex =
-        (await cache.match('./index.html')) ||
-        (await cache.match('./'));
-      if (cachedIndex) {
-        return cachedIndex;
-      }
-    }
-
-    return new Response('Offline — E46 M47N Telemetry cache unavailable.', {
-      status: 503,
-      statusText: 'Service Unavailable',
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-    });
+async function fetchWithTimeout(request, timeoutMs) {
+  if (typeof AbortController === 'undefined') {
+    return fetch(request);
   }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(request, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function staleWhileRevalidateWithTimeout(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request, { ignoreSearch: true });
+
+  const networkPromise = fetchWithTimeout(request, 2500)
+    .then((networkResponse) => {
+      if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+        cache.put(request, networkResponse.clone()).catch(() => {});
+      }
+      return networkResponse;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    // Return cached shell immediately for 0ms mountain/offline startup, refresh in background
+    return cached;
+  }
+
+  const net = await networkPromise;
+  if (net) return net;
+
+  if (request.mode === 'navigate' || (request.headers.get('accept') || '').includes('text/html')) {
+    const fallback = (await cache.match('./index.html')) || (await cache.match('./'));
+    if (fallback) return fallback;
+  }
+
+  return new Response('Offline — OBD 2.0 Telemetry cache unavailable.', {
+    status: 503,
+    statusText: 'Service Unavailable',
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+  });
 }

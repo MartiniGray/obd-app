@@ -1,5 +1,5 @@
 /**
- * BMW E46 318d M47N Telemetry, Custom Gauges & Performance Engine
+ * Multi-Car Telemetry, Zero-Thrash SVG Gauges, G-Force Widget & Performance Engine
  * Exports: window.E46.Telemetry
  */
 (function (global) {
@@ -88,9 +88,9 @@
       shortLabel: 'POWER',
       unit: 'kW',
       min: 0,
-      max: 120,
+      max: 150,
       decimals: 0,
-      defaultWarn: 95,
+      defaultWarn: 130,
       warnDirection: 'high'
     },
     nm: {
@@ -112,7 +112,7 @@
       min: 0,
       max: 5,
       decimals: 0,
-      defaultWarn: 6,
+      defaultWarn: 7,
       warnDirection: 'high'
     },
     fuelL100: {
@@ -125,35 +125,25 @@
       decimals: 1,
       defaultWarn: 18,
       warnDirection: 'high'
+    },
+    gForce: {
+      id: 'gForce',
+      label: 'Přetížení G-Force',
+      shortLabel: 'G-FORCE',
+      unit: 'G',
+      min: 0,
+      max: 1.5,
+      decimals: 2,
+      defaultWarn: 1.05,
+      warnDirection: 'high'
     }
-  };
-
-  // BMW E46 318d M47N Getrag 5-speed gear ratios + 2.56 / 3.07 final drive calibration
-  // Tire 205/55 R16 -> ~1.985 m rolling circumference -> 119.1 / (gearRatio * finalDrive) km/h per 1000 RPM
-  // 2.56 FD + (5.09, 2.80, 1.76, 1.25, 1.00) -> rpm/kmh: [109.4, 60.2, 37.8, 26.9, 21.5]
-  // 3.07 FD + (4.23, 2.52, 1.66, 1.22, 1.00) -> rpm/kmh: [109.0, 65.0, 42.8, 31.4, 25.8]
-  var GEAR_PROFILES = {
-    '2.56': [
-      { gear: '1', ratio: 109.4 },
-      { gear: '2', ratio: 60.2 },
-      { gear: '3', ratio: 37.8 },
-      { gear: '4', ratio: 26.9 },
-      { gear: '5', ratio: 21.5 }
-    ],
-    '3.07': [
-      { gear: '1', ratio: 109.0 },
-      { gear: '2', ratio: 65.0 },
-      { gear: '3', ratio: 42.8 },
-      { gear: '4', ratio: 31.4 },
-      { gear: '5', ratio: 25.8 }
-    ]
   };
 
   var DEFAULT_WIDGETS = {
     cockpit: [
       { id: 'w_cockpit_rpm', pid: 'rpm', style: 'half-gauge', size: '1x1', warnThreshold: 4450, title: 'OTÁČKY' },
-      { id: 'w_cockpit_gear', pid: 'gear', style: 'digital', size: '2x2', warnThreshold: 6, title: 'STUPEŇ' },
-      { id: 'w_cockpit_coolant', pid: 'coolantC', style: 'sparkline', size: '1x1', warnThreshold: 98, title: 'VODA' },
+      { id: 'w_cockpit_gear', pid: 'gear', style: 'digital', size: '2x2', warnThreshold: 7, title: 'STUPEŇ' },
+      { id: 'w_cockpit_coolant', pid: 'coolantC', style: 'sparkline', size: '1x1', warnThreshold: 98, title: 'VODA · 75°C' },
       { id: 'w_cockpit_boost', pid: 'boostBar', style: 'bar', size: '1x1', warnThreshold: 1.50, title: 'TLAK TURBA' },
       { id: 'w_cockpit_voltage', pid: 'voltageV', style: 'digital', size: '1x1', warnThreshold: 11.8, title: 'BATERIE' }
     ],
@@ -161,7 +151,7 @@
       { id: 'w_tele_boost', pid: 'boostBar', style: 'sparkline', size: '2x1', warnThreshold: 1.50, title: 'Plnicí tlak 15s' },
       { id: 'w_tele_maf', pid: 'mafGs', style: 'bar', size: '1x1', warnThreshold: 125, title: 'Průtok MAF' },
       { id: 'w_tele_nm', pid: 'nm', style: 'digital', size: '1x1', warnThreshold: 340, title: 'Krouťák' },
-      { id: 'w_tele_kw', pid: 'kw', style: 'analog', size: '1x1', warnThreshold: 95, title: 'Výkon' }
+      { id: 'w_tele_kw', pid: 'kw', style: 'analog', size: '1x1', warnThreshold: 130, title: 'Výkon' }
     ]
   };
 
@@ -169,14 +159,40 @@
   var SPARKLINE_WINDOW_MS = 15000;
   var QUARTER_MILE_M = 402.336;
 
-  // --- Internal State ---
+  // Active Vehicle Profile
+  var activeProfile = {
+    id: 'preset_bmw_e46',
+    fuelType: 'diesel',
+    hasTurbo: true,
+    displacementL: 2.0,
+    rpmMax: 5200,
+    redlineRpm: 4600,
+    shiftRpm: 4450,
+    gearProfile: [
+      { gear: '1', ratio: 109.4 },
+      { gear: '2', ratio: 60.2 },
+      { gear: '3', ratio: 37.8 },
+      { gear: '4', ratio: 26.9 },
+      { gear: '5', ratio: 21.5 }
+    ],
+    isDefaultE46: true
+  };
+
+  var E46_ALT_GEAR_PROFILE = [
+    { gear: '1', ratio: 109.0 },
+    { gear: '2', ratio: 65.0 },
+    { gear: '3', ratio: 42.8 },
+    { gear: '4', ratio: 31.4 },
+    { gear: '5', ratio: 25.8 }
+  ];
+
   var gearState = {
     current: 'N',
     candidate: 'N',
     candidateCount: 0,
     smoothedRatio: null,
     outOfGearSince: null,
-    activeProfile: '2.56',
+    useAltE46: false,
     highSpeedLowRatioCount: 0
   };
 
@@ -191,7 +207,7 @@
   };
 
   var dragState = {
-    state: 'idle', // 'idle' | 'armed' | 'running' | 'finished'
+    state: 'idle',
     wasStandstill: false,
     launchStartTs: null,
     prevTs: null,
@@ -222,7 +238,6 @@
 
   var peaks = createEmptyPeaks();
 
-  // --- Utilities ---
   function clamp(val, min, max) {
     if (val < min) return min;
     if (val > max) return max;
@@ -273,9 +288,52 @@
     try {
       if (typeof global.localStorage === 'undefined') return;
       global.localStorage.removeItem(key);
-    } catch (_e) {
-      // ignore
+    } catch (_e) {}
+  }
+
+  // --- Vehicle Profile Synchronization ---
+  function setVehicleProfile(vehicle) {
+    if (!vehicle || typeof vehicle !== 'object') return;
+    var fuel = vehicle.fuelType === 'gasoline' ? 'gasoline' : 'diesel';
+    var rpmMax = Number.isFinite(Number(vehicle.rpmMax)) ? clamp(Math.round(Number(vehicle.rpmMax)), 4500, 9500) : (fuel === 'gasoline' ? 7500 : 5200);
+    var redline = Number.isFinite(Number(vehicle.redlineRpm)) ? clamp(Math.round(Number(vehicle.redlineRpm)), 3200, rpmMax - 200) : (fuel === 'gasoline' ? 6500 : 4600);
+    var shift = Number.isFinite(Number(vehicle.shiftRpm)) ? clamp(Math.round(Number(vehicle.shiftRpm)), 2800, rpmMax - 100) : (fuel === 'gasoline' ? 6100 : 4450);
+
+    var ratios = Array.isArray(vehicle.gearRatios) && vehicle.gearRatios.length >= 4 ? vehicle.gearRatios : [5.09, 2.80, 1.76, 1.25, 1.00];
+    var fd = Number(vehicle.finalDrive) || 2.56;
+    var circ = Number(vehicle.tireCircM) || 1.985;
+    var computedGears = ratios.map(function (gr, idx) {
+      var rpmPerKmh = (gr * fd) / (circ * 0.06);
+      return { gear: String(idx + 1), ratio: Number(rpmPerKmh.toFixed(1)) };
+    });
+
+    activeProfile = {
+      id: vehicle.id || 'custom',
+      fuelType: fuel,
+      hasTurbo: Boolean(vehicle.hasTurbo),
+      displacementL: Number(vehicle.displacementL) || (fuel === 'gasoline' ? 1.6 : 2.0),
+      rpmMax: rpmMax,
+      redlineRpm: redline,
+      shiftRpm: shift,
+      gearProfile: computedGears,
+      isDefaultE46: vehicle.id === 'preset_bmw_e46'
+    };
+
+    // Update dynamic RPM & Gear scales
+    PID_CATALOG.rpm.max = rpmMax;
+    PID_CATALOG.rpm.defaultWarn = shift;
+    PID_CATALOG.gear.max = computedGears.length;
+
+    var majorTicks = [];
+    for (var t = 0; t <= rpmMax; t += 1000) {
+      majorTicks.push(t);
     }
+    DIAL_SPECS.rpm.max = rpmMax;
+    DIAL_SPECS.rpm.majorTicks = majorTicks;
+    DIAL_SPECS.rpm.minorStep = rpmMax > 6500 ? 250 : 200;
+    DIAL_SPECS.rpm.orangeZoneStart = Math.max(2500, redline - 500);
+    DIAL_SPECS.rpm.redline = shift;
+    DIAL_SPECS.gear.max = computedGears.length;
   }
 
   // --- Drag Bests Persistence ---
@@ -300,14 +358,8 @@
 
   var dragBests = normalizeBests(storageGet(STORAGE_KEYS.DRAG_BESTS, EMPTY_BESTS));
 
-  function persistDragBests() {
-    storageSet(STORAGE_KEYS.DRAG_BESTS, dragBests);
-  }
-
-  function getDragBests() {
-    return cloneObj(dragBests);
-  }
-
+  function persistDragBests() { storageSet(STORAGE_KEYS.DRAG_BESTS, dragBests); }
+  function getDragBests() { return cloneObj(dragBests); }
   function clearDragBests() {
     dragBests = cloneObj(EMPTY_BESTS);
     storageRemove(STORAGE_KEYS.DRAG_BESTS);
@@ -326,10 +378,8 @@
     }
 
     var rawRatio = rpm / speed;
-    if (rawRatio > 165 || rawRatio < 14) {
-      if (gearState.outOfGearSince === null) {
-        gearState.outOfGearSince = timestamp;
-      }
+    if (rawRatio > 190 || rawRatio < 12) {
+      if (gearState.outOfGearSince === null) gearState.outOfGearSince = timestamp;
       if (timestamp - gearState.outOfGearSince >= 350) {
         gearState.current = 'N';
         gearState.candidate = 'N';
@@ -346,21 +396,24 @@
       gearState.smoothedRatio = gearState.smoothedRatio * 0.55 + rawRatio * 0.45;
     }
 
-    // Auto-detect 3.07 vs 2.56 final drive if cruising at high speed around ~25.8 rpm/kmh
-    if (speed > 105 && gearState.smoothedRatio >= 24.3 && gearState.smoothedRatio <= 27.5 && rpm >= 2600 && rpm <= 3300) {
-      gearState.highSpeedLowRatioCount += 1;
-      if (gearState.highSpeedLowRatioCount >= 8) {
-        gearState.activeProfile = '3.07';
+    if (activeProfile.isDefaultE46) {
+      if (speed > 105 && gearState.smoothedRatio >= 24.3 && gearState.smoothedRatio <= 27.5 && rpm >= 2600 && rpm <= 3300) {
+        gearState.highSpeedLowRatioCount += 1;
+        if (gearState.highSpeedLowRatioCount >= 8) gearState.useAltE46 = true;
+      } else if (speed > 95 && gearState.smoothedRatio < 23.2) {
+        gearState.highSpeedLowRatioCount = 0;
+        gearState.useAltE46 = false;
       }
-    } else if (speed > 95 && gearState.smoothedRatio < 23.2) {
-      gearState.highSpeedLowRatioCount = 0;
-      gearState.activeProfile = '2.56';
+    } else {
+      gearState.useAltE46 = false;
     }
 
-    var profile = GEAR_PROFILES[gearState.activeProfile];
+    var profile = (activeProfile.isDefaultE46 && gearState.useAltE46)
+      ? E46_ALT_GEAR_PROFILE
+      : activeProfile.gearProfile;
+
     var bestGear = 'N';
     var bestRelErr = Infinity;
-
     for (var i = 0; i < profile.length; i++) {
       var relErr = Math.abs(gearState.smoothedRatio - profile[i].ratio) / profile[i].ratio;
       if (relErr < bestRelErr) {
@@ -369,11 +422,8 @@
       }
     }
 
-    if (bestRelErr > 0.24) {
-      return gearState.current;
-    }
+    if (bestRelErr > 0.26) return gearState.current;
 
-    // Hysteresis: keep current gear if still comfortably inside its band
     if (gearState.current !== 'N' && bestGear !== gearState.current) {
       var currentEntry = null;
       for (var j = 0; j < profile.length; j++) {
@@ -412,19 +462,17 @@
       gearState.candidateCount = 1;
     }
 
-    // Switch immediately on clear step (>20% error from current) or after 2 confirming frames
     if (gearState.candidateCount >= 2 || bestRelErr < 0.06) {
       gearState.current = bestGear;
       gearState.candidateCount = 0;
     }
-
     return gearState.current;
   }
 
   // --- Shift Light ---
   function computeShiftLight(rpm, shiftRpm) {
-    var target = clamp(toNum(shiftRpm, 4450), 2500, 5200);
-    var startRpm = Math.max(1800, target - 1800);
+    var target = clamp(toNum(shiftRpm, activeProfile.shiftRpm || 4450), 2500, 9000);
+    var startRpm = Math.max(1800, target - 2000);
     var span = Math.max(400, target - startRpm);
     var level = clamp((rpm - startRpm) / span, 0, 1);
     var isFlashing = rpm >= target;
@@ -436,81 +484,95 @@
       var active = i < litCount;
       var segState = 'off';
       if (active) {
-        if (isFlashing) {
-          segState = 'red';
-        } else if (i < 4) {
-          segState = 'green';
-        } else if (i < 7) {
-          segState = 'amber';
-        } else {
-          segState = 'red';
-        }
+        if (isFlashing) segState = 'red';
+        else if (i < 4) segState = 'green';
+        else if (i < 7) segState = 'amber';
+        else segState = 'red';
       }
-      segments.push({
-        index: i,
-        active: active,
-        state: segState
-      });
+      segments.push({ index: i, active: active, state: segState });
     }
 
-    return {
-      segments: segments,
-      level: Number(level.toFixed(3)),
-      isFlashing: isFlashing
-    };
+    return { segments: segments, level: Number(level.toFixed(3)), isFlashing: isFlashing };
   }
 
-  // --- M47N Power & Fuel Math ---
-  function computePowerAndFuel(rpm, speed, boostBar, mafGs, loadEst) {
+  // --- Multi-Car Power & Fuel Math (Diesel / Gasoline + Speed-Density fallback) ---
+  function computePowerAndFuel(rpm, speed, boostBar, mapKpa, mafGs, loadEst) {
     if (rpm < 250) {
-      return { kw: 0, hp: 0, nm: 0, fuelL100: 0 };
+      return { kw: 0, hp: 0, nm: 0, fuelL100: 0, effectiveMafGs: 0 };
     }
 
-    var idleMaf = Math.max(4, (rpm / 780) * 10.5);
-    var maxMafAtRpm = Math.max(20, (rpm / 4000) * 112 * (0.65 + 0.35 * clamp(Math.max(0, boostBar) / 1.2, 0, 1.5)));
-    var mafLoad = clamp((mafGs - idleMaf * 0.6) / Math.max(15, maxMafAtRpm - idleMaf * 0.6), 0, 1);
-    var boostLoad = clamp((boostBar + 0.05) / 1.25, 0, 1);
+    var effectiveMaf = mafGs;
+    if (effectiveMaf <= 0.2 && mapKpa > 10) {
+      // Speed-Density airflow calculation when car has MAP but no MAF (e.g. Suzuki Jimny)
+      var ve = 0.84;
+      var airDensity = 1.18 * (mapKpa / 101.325);
+      effectiveMaf = clamp((rpm / 120) * activeProfile.displacementL * ve * airDensity, 1.5, 220);
+    }
+
+    var isGasoline = activeProfile.fuelType === 'gasoline';
+    var loadNorm = (loadEst !== null && loadEst !== undefined && Number.isFinite(Number(loadEst)))
+      ? clamp(Number(loadEst) > 1 ? Number(loadEst) / 100 : Number(loadEst), 0, 1)
+      : null;
 
     var effLoad;
-    if (loadEst !== null && loadEst !== undefined && Number.isFinite(Number(loadEst))) {
-      var rawLoad = Number(loadEst);
-      var loadNorm = rawLoad > 1 ? rawLoad / 100 : rawLoad;
-      effLoad = clamp(0.45 * clamp(loadNorm, 0, 1) + 0.35 * mafLoad + 0.20 * boostLoad, 0, 1);
+    if (isGasoline) {
+      var mapLoad = clamp((mapKpa - 24) / 76, 0, 1);
+      effLoad = loadNorm !== null ? clamp(0.55 * loadNorm + 0.45 * mapLoad, 0, 1) : mapLoad;
     } else {
-      effLoad = clamp(0.65 * mafLoad + 0.35 * boostLoad, 0, 1);
+      var idleMaf = Math.max(4, (rpm / 780) * 10.5);
+      var maxMafAtRpm = Math.max(20, (rpm / 4000) * 112 * (0.65 + 0.35 * clamp(Math.max(0, boostBar) / 1.2, 0, 1.5)));
+      var mafLoad = clamp((effectiveMaf - idleMaf * 0.6) / Math.max(15, maxMafAtRpm - idleMaf * 0.6), 0, 1);
+      var boostLoad = clamp((boostBar + 0.05) / 1.25, 0, 1);
+      effLoad = loadNorm !== null
+        ? clamp(0.45 * loadNorm + 0.35 * mafLoad + 0.20 * boostLoad, 0, 1)
+        : clamp(0.65 * mafLoad + 0.35 * boostLoad, 0, 1);
     }
 
-    // Overrun fuel cut (engine braking)
-    if (rpm > 1300 && boostBar <= 0.05 && effLoad < 0.08) {
-      return { kw: 0, hp: 0, nm: 0, fuelL100: 0 };
+    // Overrun fuel cut
+    if (rpm > 1400 && effLoad < 0.08 && (!activeProfile.hasTurbo || boostBar <= 0.05)) {
+      return { kw: 0, hp: 0, nm: 0, fuelL100: 0, effectiveMafGs: Number(effectiveMaf.toFixed(1)) };
     }
 
-    // Diesel AFR: ~62:1 at idle/light load down to ~19:1 at full load
-    var afr = 62 - 42.5 * Math.pow(effLoad, 0.72);
-    var fuelGs = Math.max(0.14, mafGs / afr);
-    var fuelLph = (fuelGs * 3.6) / 0.835; // Diesel density 0.835 kg/L
+    var afr, densityKgL, lhvMjKg, thermalEff, frictionKw;
+    if (isGasoline) {
+      afr = effLoad > 0.78 ? 12.8 : 14.7;
+      densityKgL = 0.745;
+      lhvMjKg = 44.0;
+      thermalEff = 0.335 - 0.03 * Math.pow(clamp((rpm - 3600) / 3000, -1, 1), 2);
+      frictionKw = 1.6 + (rpm / 6500) * 8.5;
+    } else {
+      afr = 62 - 42.5 * Math.pow(effLoad, 0.72);
+      densityKgL = 0.835;
+      lhvMjKg = 42.8;
+      thermalEff = 0.415 - 0.045 * Math.pow(clamp((rpm - 1800) / 2600, -1, 1), 2);
+      frictionKw = 2.2 + (rpm / 4500) * 9.3;
+    }
 
-    var fuelL100 = speed >= 4 ? clamp((fuelLph / speed) * 100, 0, 25) : 0;
+    var fuelGs = Math.max(0.12, effectiveMaf / afr);
+    var fuelLph = (fuelGs * 3.6) / densityKgL;
+    var fuelL100 = speed >= 4 ? clamp((fuelLph / speed) * 100, 0, 30) : 0;
 
-    // Thermal efficiency curve peaking around 2000-3400 RPM
-    var rpmNorm = clamp((rpm - 1800) / 2600, -1, 1);
-    var thermalEff = 0.415 - 0.045 * Math.pow(rpmNorm, 2);
-    var frictionKw = 2.2 + (rpm / 4500) * 9.3;
-    var grossKw = fuelGs * 42.8 * thermalEff; // Diesel LHV ~42.8 MJ/kg
-    var kw = clamp(Math.round(grossKw - frictionKw), 0, 130);
+    var grossKw = fuelGs * lhvMjKg * thermalEff;
+    var kw = clamp(Math.round(grossKw - frictionKw), 0, 260);
     var hp = Math.round(kw * 1.35962);
-    var nm = rpm > 300 ? clamp(Math.round((kw * 9549) / rpm), 0, 350) : 0;
+    var nm = rpm > 300 ? clamp(Math.round((kw * 9549) / rpm), 0, 550) : 0;
 
     return {
       kw: kw,
       hp: hp,
       nm: nm,
-      fuelL100: Number(fuelL100.toFixed(1))
+      fuelL100: Number(fuelL100.toFixed(1)),
+      effectiveMafGs: Number(effectiveMaf.toFixed(1))
     };
   }
 
   // --- Turbo Lag Measurement ---
   function updateTurboLag(timestamp, rpm, boostBar, mafGs, loadEst) {
+    if (!activeProfile.hasTurbo) {
+      turboLagState.spooling = false;
+      turboLagState.startTs = null;
+      return { lastMs: null, avgMs: null, spooling: false };
+    }
     var dtMs = turboLagState.prevTs !== null ? Math.max(1, timestamp - turboLagState.prevTs) : 100;
     var rpmRate = turboLagState.prevTs !== null ? ((rpm - turboLagState.prevRpm) / dtMs) * 1000 : 0;
     var loadNorm = loadEst !== null && loadEst !== undefined && Number.isFinite(Number(loadEst))
@@ -529,13 +591,9 @@
         var measured = Math.round(clamp(timestamp - turboLagState.startTs, 60, 4500));
         turboLagState.lastMs = measured;
         turboLagState.history.push(measured);
-        if (turboLagState.history.length > 10) {
-          turboLagState.history.shift();
-        }
+        if (turboLagState.history.length > 10) turboLagState.history.shift();
         var sum = 0;
-        for (var i = 0; i < turboLagState.history.length; i++) {
-          sum += turboLagState.history[i];
-        }
+        for (var i = 0; i < turboLagState.history.length; i++) sum += turboLagState.history[i];
         turboLagState.avgMs = Math.round(sum / turboLagState.history.length);
         turboLagState.spooling = false;
         turboLagState.startTs = null;
@@ -547,7 +605,6 @@
 
     turboLagState.prevRpm = rpm;
     turboLagState.prevTs = timestamp;
-
     return {
       lastMs: turboLagState.lastMs,
       avgMs: turboLagState.avgMs,
@@ -576,9 +633,7 @@
     }
 
     if (dragState.state === 'armed') {
-      if (speedKmh <= 1.5) {
-        dragState.wasStandstill = true;
-      }
+      if (speedKmh <= 1.5) dragState.wasStandstill = true;
       if (dragState.wasStandstill && speedKmh > 1.5) {
         var prevSpd = Math.min(dragState.prevSpeedKmh, 1.5);
         var dtArmed = dragState.prevTs !== null ? clamp(timestamp - dragState.prevTs, 1, 250) : 50;
@@ -595,7 +650,6 @@
       return getDragSnapshot();
     }
 
-    // Running state
     var dtMs = dragState.prevTs !== null ? clamp(timestamp - dragState.prevTs, 0, 1000) : 0;
     var dtSec = dtMs / 1000;
     var prevDist = dragState.distanceM;
@@ -604,24 +658,17 @@
 
     var prevElapsedMs = dragState.elapsedMs;
     dragState.elapsedMs = Math.max(0, Math.round(timestamp - dragState.launchStartTs));
-
     var bestsUpdated = false;
 
     if (dragState.t0_50 === null && speedKmh >= 50) {
-      var frac50 = speedKmh > dragState.prevSpeedKmh
-        ? clamp((50 - dragState.prevSpeedKmh) / (speedKmh - dragState.prevSpeedKmh), 0, 1)
-        : 1;
-      var ms50 = prevElapsedMs + dtMs * frac50;
-      dragState.t0_50 = Number((ms50 / 1000).toFixed(2));
+      var frac50 = speedKmh > dragState.prevSpeedKmh ? clamp((50 - dragState.prevSpeedKmh) / (speedKmh - dragState.prevSpeedKmh), 0, 1) : 1;
+      dragState.t0_50 = Number(((prevElapsedMs + dtMs * frac50) / 1000).toFixed(2));
       if (maybeUpdateDragBest('t0_50', dragState.t0_50, true)) bestsUpdated = true;
     }
 
     if (dragState.t0_100 === null && speedKmh >= 100) {
-      var frac100 = speedKmh > dragState.prevSpeedKmh
-        ? clamp((100 - dragState.prevSpeedKmh) / (speedKmh - dragState.prevSpeedKmh), 0, 1)
-        : 1;
-      var ms100 = prevElapsedMs + dtMs * frac100;
-      dragState.t0_100 = Number((ms100 / 1000).toFixed(2));
+      var frac100 = speedKmh > dragState.prevSpeedKmh ? clamp((100 - dragState.prevSpeedKmh) / (speedKmh - dragState.prevSpeedKmh), 0, 1) : 1;
+      dragState.t0_100 = Number(((prevElapsedMs + dtMs * frac100) / 1000).toFixed(2));
       if (maybeUpdateDragBest('t0_100', dragState.t0_100, true)) bestsUpdated = true;
     }
 
@@ -636,19 +683,13 @@
       if (maybeUpdateDragBest('tQuarter', dragState.tQuarter, true)) bestsUpdated = true;
       if (maybeUpdateDragBest('trapSpeedKmh', dragState.trapSpeedKmh, false)) bestsUpdated = true;
     } else if (dragState.elapsedMs > 3500 && dragState.t0_50 !== null && speedKmh <= 1.2) {
-      if (dragState.stoppedSinceTs === null) {
-        dragState.stoppedSinceTs = timestamp;
-      } else if (timestamp - dragState.stoppedSinceTs >= 2000) {
-        dragState.state = 'finished';
-      }
+      if (dragState.stoppedSinceTs === null) dragState.stoppedSinceTs = timestamp;
+      else if (timestamp - dragState.stoppedSinceTs >= 2000) dragState.state = 'finished';
     } else {
       dragState.stoppedSinceTs = null;
     }
 
-    if (bestsUpdated) {
-      persistDragBests();
-    }
-
+    if (bestsUpdated) persistDragBests();
     dragState.prevTs = timestamp;
     dragState.prevSpeedKmh = speedKmh;
     return getDragSnapshot();
@@ -709,7 +750,8 @@
       voltageV: values.voltageV,
       kw: values.kw,
       nm: values.nm,
-      gear: values.gear
+      gear: values.gear,
+      gForce: values.gForce
     });
 
     while (blackBox.length > 0 && (timestamp - blackBox[0].timestamp > BLACKBOX_WINDOW_MS || blackBox.length > 2400)) {
@@ -732,15 +774,17 @@
   function getBlackBoxStats() {
     var samples = blackBox.length;
     if (samples === 0) {
-      return { seconds: 0, samples: 0, maxRpm: 0, maxBoost: 0, maxKw: 0 };
+      return { seconds: 0, samples: 0, maxRpm: 0, maxBoost: 0, maxSpeed: 0, maxKw: 0 };
     }
     var maxRpm = 0;
     var maxBoost = -Infinity;
+    var maxSpeed = 0;
     var maxKw = 0;
     for (var i = 0; i < samples; i++) {
       var s = blackBox[i];
       if (s.rpm > maxRpm) maxRpm = s.rpm;
       if (s.boostBar > maxBoost) maxBoost = s.boostBar;
+      if (s.speed > maxSpeed) maxSpeed = s.speed;
       if (s.kw > maxKw) maxKw = s.kw;
     }
     var spanSec = samples >= 2
@@ -752,6 +796,7 @@
       samples: samples,
       maxRpm: Math.round(maxRpm),
       maxBoost: Number((maxBoost === -Infinity ? 0 : maxBoost).toFixed(2)),
+      maxSpeed: Math.round(maxSpeed),
       maxKw: Math.round(maxKw)
     };
   }
@@ -764,9 +809,7 @@
     var cutoff = latestTs - winSec * 1000;
     var out = [];
     for (var i = 0; i < buf.length; i++) {
-      if (buf[i].t >= cutoff) {
-        out.push(buf[i].v);
-      }
+      if (buf[i].t >= cutoff) out.push(buf[i].v);
     }
     return out;
   }
@@ -781,6 +824,7 @@
         out.push({
           t: blackBox[i].timestamp,
           rpm: Math.round(blackBox[i].rpm),
+          speed: Math.round(blackBox[i].speed),
           boostBar: Number(blackBox[i].boostBar.toFixed(2))
         });
       }
@@ -793,6 +837,7 @@
       out.push({
         t: s.timestamp,
         rpm: Math.round(s.rpm),
+        speed: Math.round(s.speed),
         boostBar: Number(s.boostBar.toFixed(2))
       });
     }
@@ -800,7 +845,7 @@
   }
 
   function computeExpectedBoostBar(rpm, mafGs, loadEst) {
-    if (rpm < 700) return 0;
+    if (!activeProfile.hasTurbo || rpm < 700) return 0;
     var loadNorm = loadEst !== null && loadEst !== undefined && Number.isFinite(Number(loadEst))
       ? clamp(Number(loadEst) > 1 ? Number(loadEst) / 100 : Number(loadEst), 0, 1)
       : clamp((mafGs - 10) / 95, 0, 1);
@@ -813,12 +858,8 @@
     if (!peaks[key]) peaks[key] = { min: null, max: null };
     if (!Number.isFinite(numVal)) return;
     var rounded = decimals > 0 ? Number(numVal.toFixed(decimals)) : Math.round(numVal);
-    if (peaks[key].min === null || rounded < peaks[key].min) {
-      peaks[key].min = rounded;
-    }
-    if (peaks[key].max === null || rounded > peaks[key].max) {
-      peaks[key].max = rounded;
-    }
+    if (peaks[key].min === null || rounded < peaks[key].min) peaks[key].min = rounded;
+    if (peaks[key].max === null || rounded > peaks[key].max) peaks[key].max = rounded;
   }
 
   function updatePeaks(values) {
@@ -833,23 +874,16 @@
     }
   }
 
-  function getPeaks() {
-    return cloneObj(peaks);
-  }
-
-  function resetPeaks() {
-    peaks = createEmptyPeaks();
-    return getPeaks();
-  }
+  function getPeaks() { return cloneObj(peaks); }
+  function resetPeaks() { peaks = createEmptyPeaks(); return getPeaks(); }
 
   function exportBlackBoxCSV() {
-    var header = 'timestamp,rpm,speed_kmh,boost_bar,coolant_c,maf_gs,voltage_v,power_kw,torque_nm,gear\n';
+    var header = 'timestamp,rpm,speed_kmh,boost_bar,coolant_c,maf_gs,voltage_v,power_kw,torque_nm,gear,g_force\n';
     var rows = [];
     for (var i = 0; i < blackBox.length; i++) {
       var s = blackBox[i];
-      var iso = new Date(s.timestamp).toISOString();
       rows.push([
-        iso,
+        new Date(s.timestamp).toISOString(),
         Math.round(s.rpm),
         Math.round(s.speed),
         Number(s.boostBar).toFixed(2),
@@ -858,7 +892,8 @@
         Number(s.voltageV).toFixed(2),
         Math.round(s.kw),
         Math.round(s.nm),
-        s.gear
+        s.gear,
+        Number(s.gForce || 0).toFixed(2)
       ].join(','));
     }
     var csv = header + rows.join('\n') + (rows.length ? '\n' : '');
@@ -869,7 +904,7 @@
       var a = document.createElement('a');
       var stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
       a.href = url;
-      a.download = 'e46-m47n-blackbox-' + stamp + '.csv';
+      a.download = 'obd2-blackbox-' + stamp + '.csv';
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
@@ -887,27 +922,31 @@
     var lim = limits && typeof limits === 'object' ? limits : {};
 
     var timestamp = toNum(src.timestamp, Date.now());
-    var rpm = clamp(toNum(src.rpm, 0), 0, 6500);
+    var rpm = clamp(toNum(src.rpm, 0), 0, 9500);
     var speed = clamp(toNum(src.speed, 0), 0, 280);
     var mapKpa = src.mapKpa !== undefined && src.mapKpa !== null && Number.isFinite(Number(src.mapKpa))
       ? Number(src.mapKpa)
       : null;
     var boostBar = src.boostBar !== undefined && src.boostBar !== null && Number.isFinite(Number(src.boostBar))
-      ? clamp(Number(src.boostBar), -0.5, 2.5)
-      : (mapKpa !== null ? clamp((mapKpa - 101.325) / 100, -0.5, 2.5) : 0);
+      ? clamp(Number(src.boostBar), -0.9, 2.5)
+      : (mapKpa !== null ? clamp((mapKpa - 101.325) / 100, -0.9, 2.5) : 0);
     if (mapKpa === null) {
       mapKpa = Number((101.325 + boostBar * 100).toFixed(1));
     }
     var coolantC = clamp(toNum(src.coolantC, 20), -40, 150);
-    var mafGs = clamp(toNum(src.mafGs, 0), 0, 250);
+    var mafGs = clamp(toNum(src.mafGs, 0), 0, 300);
     var voltageV = clamp(toNum(src.voltageV, 12.6), 0, 20);
     var loadEst = src.loadEst !== undefined && src.loadEst !== null && Number.isFinite(Number(src.loadEst))
       ? Number(src.loadEst)
       : null;
 
+    var gfSnap = E46.GForce && typeof E46.GForce.getSnapshot === 'function'
+      ? E46.GForce.getSnapshot()
+      : { latG: 0, lonG: 0, totalG: 0 };
+
     var gear = computeGear(rpm, speed, timestamp);
     var shiftLight = computeShiftLight(rpm, lim.shiftRpm);
-    var power = computePowerAndFuel(rpm, speed, boostBar, mafGs, loadEst);
+    var power = computePowerAndFuel(rpm, speed, boostBar, mapKpa, mafGs, loadEst);
     var turboLag = updateTurboLag(timestamp, rpm, boostBar, mafGs, loadEst);
     var drag = updateDragRace(timestamp, speed);
     var targetBoostBar = Number.isFinite(Number(src.targetBoostBar))
@@ -925,6 +964,7 @@
       nm: power.nm,
       gear: gear,
       fuelL100: power.fuelL100,
+      gForce: gfSnap.totalG,
       targetBoostBar: targetBoostBar
     };
     recordBuffers(timestamp, bufferValues);
@@ -932,9 +972,7 @@
 
     var out = {};
     var keys = Object.keys(src);
-    for (var i = 0; i < keys.length; i++) {
-      out[keys[i]] = src[keys[i]];
-    }
+    for (var i = 0; i < keys.length; i++) out[keys[i]] = src[keys[i]];
     out.timestamp = timestamp;
     out.rpm = Math.round(rpm);
     out.speed = Math.round(speed);
@@ -948,6 +986,9 @@
     out.kw = power.kw;
     out.nm = power.nm;
     out.fuelL100 = power.fuelL100;
+    out.gForce = gfSnap.totalG;
+    out.gForceLat = gfSnap.latG;
+    out.gForceLon = gfSnap.lonG;
     out.shiftLight = shiftLight;
     out.power = power;
     out.turboLag = turboLag;
@@ -956,22 +997,13 @@
   }
 
   // --- Custom Widgets CRUD ---
-  function validScreen(screen) {
-    return screen === 'telemetry' ? 'telemetry' : 'cockpit';
-  }
-
-  function hasFiniteThreshold(val) {
-    return val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val));
-  }
-
+  function validScreen(screen) { return screen === 'telemetry' ? 'telemetry' : 'cockpit'; }
+  function hasFiniteThreshold(val) { return val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val)); }
   function normalizeStyle(rawStyle) {
     if (rawStyle === 'arc') return 'analog';
     return WIDGET_STYLES.indexOf(rawStyle) !== -1 ? rawStyle : 'digital';
   }
-
-  function normalizeSize(rawSize) {
-    return WIDGET_SIZES.indexOf(rawSize) !== -1 ? rawSize : '1x1';
-  }
+  function normalizeSize(rawSize) { return WIDGET_SIZES.indexOf(rawSize) !== -1 ? rawSize : '1x1'; }
 
   function sanitizeWidget(raw, fallbackIndex, usedIds) {
     if (!raw || typeof raw !== 'object') return null;
@@ -983,20 +1015,9 @@
     var title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 32) : meta.shortLabel;
     var rawId = typeof raw.id === 'string' ? raw.id.trim().replace(/[^a-zA-Z0-9_-]/g, '') : '';
     var id = rawId || ('w_' + pid + '_' + (fallbackIndex || 0));
-    if (usedIds && usedIds[id]) {
-      id = id + '_' + (fallbackIndex || 0);
-    }
-    if (usedIds) {
-      usedIds[id] = true;
-    }
-    return {
-      id: id,
-      pid: pid,
-      style: style,
-      size: size,
-      warnThreshold: warn,
-      title: title
-    };
+    if (usedIds && usedIds[id]) id = id + '_' + (fallbackIndex || 0);
+    if (usedIds) usedIds[id] = true;
+    return { id: id, pid: pid, style: style, size: size, warnThreshold: warn, title: title };
   }
 
   function loadWidgetStore() {
@@ -1019,14 +1040,8 @@
   }
 
   var widgetStore = loadWidgetStore();
-
-  function saveWidgetStore() {
-    storageSet(STORAGE_KEYS.WIDGETS, widgetStore);
-  }
-
-  function getWidgets(screen) {
-    return cloneObj(widgetStore[validScreen(screen)]);
-  }
+  function saveWidgetStore() { storageSet(STORAGE_KEYS.WIDGETS, widgetStore); }
+  function getWidgets(screen) { return cloneObj(widgetStore[validScreen(screen)]); }
 
   function addWidget(screen, cfg) {
     var scr = validScreen(screen);
@@ -1055,12 +1070,8 @@
         if (p.pid && PID_CATALOG[p.pid]) list[i].pid = p.pid;
         if (p.style) list[i].style = normalizeStyle(p.style);
         if (WIDGET_SIZES.indexOf(p.size) !== -1) list[i].size = p.size;
-        if (hasFiniteThreshold(p.warnThreshold)) {
-          list[i].warnThreshold = Number(p.warnThreshold);
-        }
-        if (typeof p.title === 'string' && p.title.trim()) {
-          list[i].title = p.title.trim().slice(0, 32);
-        }
+        if (hasFiniteThreshold(p.warnThreshold)) list[i].warnThreshold = Number(p.warnThreshold);
+        if (typeof p.title === 'string' && p.title.trim()) list[i].title = p.title.trim().slice(0, 32);
         saveWidgetStore();
         return cloneObj(list[i]);
       }
@@ -1098,14 +1109,10 @@
     var list = widgetStore[scr];
     var idx = -1;
     for (var i = 0; i < list.length; i++) {
-      if (list[i].id === id) {
-        idx = i;
-        break;
-      }
+      if (list[i].id === id) { idx = i; break; }
     }
     if (idx === -1) return getWidgets(scr);
-    var step = delta < 0 ? -1 : 1;
-    var target = idx + step;
+    var target = idx + (delta < 0 ? -1 : 1);
     if (target < 0 || target >= list.length) return getWidgets(scr);
     var item = list.splice(idx, 1)[0];
     list.splice(target, 0, item);
@@ -1116,8 +1123,7 @@
   function reorderWidget(screen, fromId, toId) {
     var scr = validScreen(screen);
     var list = widgetStore[scr];
-    var fromIdx = -1;
-    var toIdx = -1;
+    var fromIdx = -1, toIdx = -1;
     for (var i = 0; i < list.length; i++) {
       if (list[i].id === fromId) fromIdx = i;
       if (list[i].id === toId) toIdx = i;
@@ -1140,7 +1146,7 @@
     return getWidgets('cockpit');
   }
 
-  // --- Widget Rendering (Crisp Automotive HTML/SVG, zero AI-slop) ---
+  // --- Formatting & Helpers ---
   function formatPidValue(meta, value) {
     if (value === null || value === undefined || value === '') return '--';
     if (meta.id === 'gear') {
@@ -1153,18 +1159,14 @@
   }
 
   function toNumericPidValue(meta, value) {
-    if (meta.id === 'gear') {
-      return value === 'N' ? 0 : toNum(value, 0);
-    }
+    if (meta.id === 'gear') return value === 'N' ? 0 : toNum(value, 0);
     return toNum(value, meta.min);
   }
 
   function computeIsWarn(meta, widget, numVal, explicitWarn, displayVal) {
     if (typeof explicitWarn === 'boolean') return explicitWarn;
     if (displayVal === '--') return false;
-    var thr = widget && hasFiniteThreshold(widget.warnThreshold)
-      ? Number(widget.warnThreshold)
-      : meta.defaultWarn;
+    var thr = widget && hasFiniteThreshold(widget.warnThreshold) ? Number(widget.warnThreshold) : meta.defaultWarn;
     if (meta.warnDirection === 'low') return numVal <= thr;
     return numVal >= thr;
   }
@@ -1179,19 +1181,20 @@
     return 'MIN ' + fmt(peak.min) + ' · MAX ' + fmt(peak.max);
   }
 
+  // --- Digital, Bar, Sparkline Renderers ---
   function renderDigitalHTML(meta, widget, displayVal, pct, warnStr, isWarn, opts) {
     var peakText = opts && opts.peak ? formatPeakRange(meta, opts.peak) : '';
     var isHero = widget && widget.size === '2x2';
     var rightSub = peakText || ('LIM ' + warnStr);
     return (
-      '<div class="e46-wg e46-wg--digital' + (isHero ? ' e46-wg--2x2' : '') + (isWarn ? ' is-warn' : '') + '">' +
+      '<div class="e46-wg e46-wg--digital' + (isHero ? ' e46-wg--2x2' : '') + (isWarn ? ' is-warn' : '') + '" data-wg-kind="digital" data-pid="' + escapeHtml(meta.id) + '">' +
         '<div class="e46-wg-readout">' +
           '<span class="e46-wg-val" style="font-variant-numeric:tabular-nums">' + escapeHtml(displayVal) + '</span>' +
           (meta.unit ? '<span class="e46-wg-unit">' + escapeHtml(meta.unit) + '</span>' : '') +
         '</div>' +
         '<div class="e46-wg-sub" style="font-variant-numeric:tabular-nums">' +
           '<span>' + escapeHtml(meta.shortLabel) + '</span>' +
-          '<span>' + escapeHtml(rightSub) + '</span>' +
+          '<span class="e46-wg-sub-right">' + escapeHtml(rightSub) + '</span>' +
         '</div>' +
         '<div class="e46-wg-track"><div class="e46-wg-fill" style="width:' + (pct * 100).toFixed(1) + '%"></div></div>' +
       '</div>'
@@ -1216,7 +1219,7 @@
     }
     var peakText = opts && opts.peak ? formatPeakRange(meta, opts.peak) : '';
     return (
-      '<div class="e46-wg e46-wg--bar' + (isWarn ? ' is-warn' : '') + '">' +
+      '<div class="e46-wg e46-wg--bar' + (isWarn ? ' is-warn' : '') + '" data-wg-kind="bar" data-pid="' + escapeHtml(meta.id) + '">' +
         '<div class="e46-wg-readout">' +
           '<span class="e46-wg-val" style="font-variant-numeric:tabular-nums">' + escapeHtml(displayVal) + '</span>' +
           (meta.unit ? '<span class="e46-wg-unit">' + escapeHtml(meta.unit) + '</span>' : '') +
@@ -1226,8 +1229,8 @@
         '</div>' +
         '<div class="e46-wg-scale" style="font-variant-numeric:tabular-nums">' +
           (peakText
-            ? '<span>' + escapeHtml(peakText) + '</span><span></span>'
-            : '<span>' + meta.min + '</span><span>' + meta.max + (meta.unit ? ' ' + escapeHtml(meta.unit) : '') + '</span>') +
+            ? '<span class="e46-wg-scale-left">' + escapeHtml(peakText) + '</span><span></span>'
+            : '<span class="e46-wg-scale-left">' + meta.min + '</span><span>' + meta.max + (meta.unit ? ' ' + escapeHtml(meta.unit) : '') + '</span>') +
         '</div>' +
       '</div>'
     );
@@ -1284,12 +1287,12 @@
       title: 'VÝKON',
       unit: 'kW',
       min: 0,
-      max: 120,
-      minorStep: 5,
-      majorStep: 20,
+      max: 150,
+      minorStep: 10,
+      majorStep: 30,
       tickDecimals: 0,
-      orangeZoneStart: 85,
-      redline: 95
+      orangeZoneStart: 115,
+      redline: 130
     },
     nm: {
       title: 'KROUŤÁK',
@@ -1343,6 +1346,17 @@
       minorStep: 1,
       majorStep: 1,
       tickDecimals: 0
+    },
+    gForce: {
+      title: 'G-FORCE',
+      unit: 'G',
+      min: 0,
+      max: 1.5,
+      minorStep: 0.1,
+      majorStep: 0.3,
+      tickDecimals: 1,
+      orangeZoneStart: 0.85,
+      redline: 1.05
     }
   };
 
@@ -1350,10 +1364,7 @@
 
   function polarToCartesian(cx, cy, r, angleDeg) {
     var rad = ((angleDeg - 90) * Math.PI) / 180.0;
-    return {
-      x: cx + r * Math.cos(rad),
-      y: cy + r * Math.sin(rad)
-    };
+    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
   }
 
   function describeDialArc(cx, cy, r, startAngle, endAngle) {
@@ -1371,6 +1382,18 @@
     return -120 + ratio * 240;
   }
 
+  function getDialStructureSig(meta, spec, options) {
+    return [
+      meta.id,
+      spec.min,
+      spec.max,
+      options.compact ? '1' : '0',
+      options.showProgress !== false ? '1' : '0',
+      hasFiniteThreshold(options.warnThreshold) ? Number(options.warnThreshold) : '',
+      options.title || ''
+    ].join('|');
+  }
+
   function buildRoundDialSVG(meta, spec, displayVal, numVal, isWarn, opts) {
     var options = opts && typeof opts === 'object' ? opts : {};
     var compact = Boolean(options.compact);
@@ -1381,6 +1404,8 @@
     var uid = 'e46d_' + (++dialUidCounter);
     var normGradId = 'e46DialNorm_' + uid;
     var warnGradId = 'e46DialWarn_' + uid;
+    var coldGradId = 'e46DialCold_' + uid;
+    var readyGradId = 'e46DialReady_' + uid;
 
     var redline = spec.redline;
     var lowRedline = spec.lowRedline;
@@ -1405,21 +1430,21 @@
     var mutedCol = 'var(--text-muted, #8E95A4)';
     var dialBg = 'var(--bg-main, var(--bg-inset, #080808))';
     var surfaceBg = 'var(--bg-panel, var(--bg-surface, #141414))';
-    var bezelCol = isWarn ? critCol : 'var(--border-strong, #2A303B)';
+
+    var thermalAura = meta.id === 'coolantC' ? (options.thermalAura || 'cold') : '';
+    var bezelCol = isWarn ? critCol : (thermalAura === 'cold' ? '#38BDF8' : (thermalAura === 'ready' ? '#00E676' : 'var(--border-strong, #2A303B)'));
     var boxStroke = isWarn ? critCol : 'var(--border-color, #232833)';
 
-    var pct = displayVal === '--'
-      ? 0
-      : clamp((numVal - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1);
+    var pct = displayVal === '--' ? 0 : clamp((numVal - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1);
     var needleAngle = startAngle + pct * 240;
+    var sweepCol = isWarn ? critCol : (thermalAura === 'cold' ? '#38BDF8' : (thermalAura === 'ready' ? '#00E676' : accentCol));
+    var progressPathD = (options.showProgress !== false && displayVal !== '--' && pct > 0.005)
+      ? describeDialArc(100, 100, 79, startAngle, needleAngle)
+      : '';
 
     var arcsHtml = '';
     arcsHtml += '<path d="' + describeDialArc(100, 100, 79, startAngle, endAngle) + '" fill="none" stroke="var(--border-color, #232833)" stroke-width="3.5" stroke-opacity="0.55" />';
-
-    if (options.showProgress !== false && displayVal !== '--' && pct > 0.005) {
-      var sweepCol = isWarn ? critCol : accentCol;
-      arcsHtml += '<path d="' + describeDialArc(100, 100, 79, startAngle, needleAngle) + '" fill="none" stroke="' + sweepCol + '" stroke-width="4.5" stroke-opacity="0.72" />';
-    }
+    arcsHtml += '<path class="e46-dial-progress" d="' + progressPathD + '" fill="none" stroke="' + sweepCol + '" stroke-width="4.5" stroke-opacity="0.72" />';
 
     if (typeof orangeZoneStart === 'number' && typeof redline === 'number' && redline > orangeZoneStart) {
       var a1 = dialValueToAngle(orangeZoneStart, minVal, maxVal);
@@ -1476,9 +1501,7 @@
         var rLabel = denseLabels ? 58.5 : 56.5;
         var labelPos = polarToCartesian(100, 100, rLabel, angle);
         var scaled = spec.scaleMultiplier ? val * spec.scaleMultiplier : val;
-        var dispTick = spec.tickDecimals > 0
-          ? scaled.toFixed(spec.tickDecimals)
-          : String(Math.round(scaled));
+        var dispTick = spec.tickDecimals > 0 ? scaled.toFixed(spec.tickDecimals) : String(Math.round(scaled));
         var lblCol = isRedTick ? critCol : (isOrangeTick ? warnCol : textCol);
         var fSize = compact ? (denseLabels ? 7.0 : 8.6) : (denseLabels ? 7.6 : 9.6);
         ticksHtml += '<text x="' + labelPos.x.toFixed(1) + '" y="' + (labelPos.y + 3.2).toFixed(1) + '" fill="' + lblCol + '" font-family="JetBrains Mono, ui-monospace, monospace" font-size="' + fSize + '" font-weight="800" text-anchor="middle">' + dispTick + '</text>';
@@ -1493,6 +1516,24 @@
     var valFill = isWarn ? critCol : textCol;
     var boxValSize = compact ? 17.5 : 16;
 
+    var coolantDefs = meta.id === 'coolantC'
+      ? '<radialGradient id="' + coldGradId + '" cx="50%" cy="50%" r="54%">' +
+          '<stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34" />' +
+          '<stop offset="62%" stop-color="#0EA5E9" stop-opacity="0.16" />' +
+          '<stop offset="100%" stop-color="#0284C7" stop-opacity="0" />' +
+        '</radialGradient>' +
+        '<radialGradient id="' + readyGradId + '" cx="50%" cy="50%" r="54%">' +
+          '<stop offset="0%" stop-color="#00E676" stop-opacity="0.34" />' +
+          '<stop offset="62%" stop-color="#10B981" stop-opacity="0.14" />' +
+          '<stop offset="100%" stop-color="#059669" stop-opacity="0" />' +
+        '</radialGradient>'
+      : '';
+
+    var coolantCircles = meta.id === 'coolantC'
+      ? '<circle class="dial-backlight-cold" cx="100" cy="100" r="91" fill="url(#' + coldGradId + ')" opacity="' + (!isWarn && thermalAura === 'cold' ? '0.95' : '0') + '" />' +
+        '<circle class="dial-backlight-ready" cx="100" cy="100" r="91" fill="url(#' + readyGradId + ')" opacity="' + (!isWarn && thermalAura === 'ready' ? '0.95' : '0') + '" />'
+      : '';
+
     return (
       '<svg class="analog-gauge-svg e46-dial-svg" viewBox="0 0 200 200" role="img" aria-label="' + escapeHtml(rawTitle + ' ' + displayVal + ' ' + unitLabel) + '">' +
         '<defs>' +
@@ -1506,21 +1547,21 @@
             '<stop offset="56%" stop-color="#8A0000" stop-opacity="0.52" />' +
             '<stop offset="100%" stop-color="#4A0000" stop-opacity="0" />' +
           '</radialGradient>' +
+          coolantDefs +
         '</defs>' +
-        '<circle cx="100" cy="100" r="95" fill="' + dialBg + '" stroke="' + bezelCol + '" stroke-width="4.5" />' +
+        '<circle class="e46-dial-bezel" cx="100" cy="100" r="95" fill="' + dialBg + '" stroke="' + bezelCol + '" stroke-width="4.5" />' +
         '<circle class="dial-backlight-normal" cx="100" cy="100" r="91" fill="url(#' + normGradId + ')" />' +
+        coolantCircles +
         '<circle class="dial-backlight-critical" cx="100" cy="100" r="91" fill="url(#' + warnGradId + ')" opacity="' + (isWarn ? '0.94' : '0') + '" />' +
         arcsHtml +
         ticksHtml +
-        (displayVal !== '--'
-          ? '<g class="gauge-needle-group" transform="rotate(' + needleAngle.toFixed(1) + ' 100 100)">' +
-              '<polygon points="97.8,107 102.2,107 100.8,24 99.2,24" fill="' + needleCol + '" />' +
-            '</g>'
-          : '') +
-        '<circle cx="100" cy="100" r="7.5" fill="' + surfaceBg + '" stroke="' + needleCol + '" stroke-width="2.4" />' +
+        '<g class="gauge-needle-group e46-dial-needle" transform="rotate(' + needleAngle.toFixed(1) + ' 100 100)" style="' + (displayVal === '--' ? 'display:none' : '') + '">' +
+          '<polygon class="e46-dial-needle-poly" points="97.8,107 102.2,107 100.8,24 99.2,24" fill="' + needleCol + '" />' +
+        '</g>' +
+        '<circle class="e46-dial-hub" cx="100" cy="100" r="7.5" fill="' + surfaceBg + '" stroke="' + needleCol + '" stroke-width="2.4" />' +
         '<g class="gauge-foreground">' +
           '<text x="100" y="122" fill="' + mutedCol + '" font-family="Plus Jakarta Sans, system-ui, sans-serif" font-size="8.6" font-weight="800" letter-spacing="0.06em" text-anchor="middle">' + escapeHtml(rawTitle.toUpperCase()) + '</text>' +
-          '<rect x="55" y="129" width="90" height="35" rx="6" fill="' + surfaceBg + '" stroke="' + boxStroke + '" stroke-width="1.3" />' +
+          '<rect class="e46-dial-box" x="55" y="129" width="90" height="35" rx="6" fill="' + surfaceBg + '" stroke="' + boxStroke + '" stroke-width="1.3" />' +
           '<text class="e46-dial-val" x="100" y="148" fill="' + valFill + '" font-family="JetBrains Mono, ui-monospace, monospace" font-size="' + boxValSize + '" font-weight="800" style="font-variant-numeric:tabular-nums" text-anchor="middle">' + escapeHtml(displayVal) + '</text>' +
           '<text class="e46-dial-unit" x="100" y="160" fill="' + mutedCol + '" font-family="JetBrains Mono, ui-monospace, monospace" font-size="7.4" font-weight="700" text-anchor="middle">' + escapeHtml(unitLabel) + '</text>' +
         '</g>' +
@@ -1534,24 +1575,16 @@
     var options = opts && typeof opts === 'object' ? opts : {};
     var displayVal = formatPidValue(meta, value);
     var numVal = toNumericPidValue(meta, value);
-    var warnCfg = hasFiniteThreshold(options.warnThreshold)
-      ? { warnThreshold: Number(options.warnThreshold) }
-      : null;
+    var warnCfg = hasFiniteThreshold(options.warnThreshold) ? { warnThreshold: Number(options.warnThreshold) } : null;
     var warnFlag = computeIsWarn(meta, warnCfg, numVal, isWarn, displayVal);
 
     var minVal = hasFiniteThreshold(options.min) ? Number(options.min) : spec.min;
     var maxVal = hasFiniteThreshold(options.max) ? Number(options.max) : spec.max;
-    var cx = 100;
-    var cy = 96;
-    var r = 74;
-    var startAngle = -90;
-    var endAngle = 90;
+    var cx = 100, cy = 96, r = 74, startAngle = -90, endAngle = 90;
     var uid = 'e46h_' + (++dialUidCounter);
     var warnGradId = 'e46HalfWarn_' + uid;
 
-    var pct = displayVal === '--'
-      ? 0
-      : clamp((numVal - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1);
+    var pct = displayVal === '--' ? 0 : clamp((numVal - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1);
     var needleAngle = startAngle + pct * 180;
 
     var accentCol = 'var(--accent-primary, var(--accent, #FF7B00))';
@@ -1569,9 +1602,7 @@
       var wPct = clamp((warnThr - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1);
       var wAngle = startAngle + wPct * 180;
       if (meta.warnDirection === 'low') {
-        if (wAngle > startAngle + 1) {
-          warnArcHtml = '<path d="' + describeDialArc(cx, cy, r + 9, startAngle, wAngle) + '" fill="none" stroke="' + critCol + '" stroke-width="3" stroke-opacity="0.88" />';
-        }
+        if (wAngle > startAngle + 1) warnArcHtml = '<path d="' + describeDialArc(cx, cy, r + 9, startAngle, wAngle) + '" fill="none" stroke="' + critCol + '" stroke-width="3" stroke-opacity="0.88" />';
       } else if (wAngle < endAngle - 1) {
         warnArcHtml = '<path d="' + describeDialArc(cx, cy, r + 9, wAngle, endAngle) + '" fill="none" stroke="' + critCol + '" stroke-width="3" stroke-opacity="0.88" />';
       }
@@ -1588,9 +1619,11 @@
     var unitLabel = spec.unit || meta.unit || meta.shortLabel || '';
     var showValue = options.showValue !== false;
     var valueFontSize = displayVal.length >= 5 ? 24 : 28;
+    var halfProgressD = (displayVal !== '--' && pct > 0.005) ? describeDialArc(cx, cy, r, startAngle, needleAngle) : '';
+    var sig = [meta.id, minVal, maxVal, showValue ? '1' : '0', warnThr || ''].join('|');
 
     return (
-      '<div class="e46-half-wrap' + (warnFlag ? ' is-warn' : '') + '" data-pid="' + escapeHtml(meta.id) + '">' +
+      '<div class="e46-half-wrap' + (warnFlag ? ' is-warn' : '') + '" data-pid="' + escapeHtml(meta.id) + '" data-half-sig="' + escapeHtml(sig) + '">' +
         '<svg class="e46-half-svg" viewBox="0 0 200 120" role="img" aria-label="' + escapeHtml((options.title || meta.shortLabel) + ' ' + displayVal + ' ' + unitLabel) + '">' +
           '<defs>' +
             '<radialGradient id="' + warnGradId + '" cx="50%" cy="85%" r="75%">' +
@@ -1600,16 +1633,12 @@
           '</defs>' +
           '<path class="dial-backlight-critical" d="M 26 96 A 74 74 0 0 1 174 96 Z" fill="url(#' + warnGradId + ')" opacity="' + (warnFlag ? '0.88' : '0') + '" />' +
           '<path d="' + describeDialArc(cx, cy, r, startAngle, endAngle) + '" fill="none" stroke="' + trackCol + '" stroke-width="10" stroke-linecap="butt" />' +
-          (displayVal !== '--' && pct > 0.005
-            ? '<path d="' + describeDialArc(cx, cy, r, startAngle, needleAngle) + '" fill="none" stroke="' + activeCol + '" stroke-width="10" stroke-linecap="butt" />'
-            : '') +
+          '<path class="e46-half-progress" d="' + halfProgressD + '" fill="none" stroke="' + activeCol + '" stroke-width="10" stroke-linecap="butt" />' +
           warnArcHtml +
           ticksHtml +
-          (displayVal !== '--'
-            ? '<g class="e46-half-needle" transform="rotate(' + needleAngle.toFixed(1) + ' ' + cx + ' ' + cy + ')">' +
-                '<polygon points="98.1,52 101.9,52 100.7,14 99.3,14" fill="' + (warnFlag ? critCol : textCol) + '" />' +
-              '</g>'
-            : '') +
+          '<g class="e46-half-needle" transform="rotate(' + needleAngle.toFixed(1) + ' ' + cx + ' ' + cy + ')" style="' + (displayVal === '--' ? 'display:none' : '') + '">' +
+            '<polygon class="e46-half-needle-poly" points="98.1,52 101.9,52 100.7,14 99.3,14" fill="' + (warnFlag ? critCol : textCol) + '" />' +
+          '</g>' +
           (showValue
             ? '<text class="e46-half-val" x="100" y="90" fill="' + (warnFlag ? critCol : textCol) + '" font-family="JetBrains Mono, ui-monospace, monospace" font-size="' + valueFontSize + '" font-weight="800" style="font-variant-numeric:tabular-nums" text-anchor="middle">' + escapeHtml(displayVal) + '</text>' +
               '<text class="e46-half-unit" x="100" y="109" fill="' + mutedCol + '" font-family="Plus Jakarta Sans, system-ui, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.08em" text-anchor="middle">' + escapeHtml(unitLabel.toUpperCase()) + '</text>'
@@ -1619,43 +1648,186 @@
     );
   }
 
+  function patchHalfGaugeDOM(containerEl, pid, value, isWarn, opts) {
+    if (!containerEl) return false;
+    var meta = PID_CATALOG[pid] || PID_CATALOG.rpm;
+    var spec = DIAL_SPECS[meta.id] || DIAL_SPECS.rpm;
+    var options = opts && typeof opts === 'object' ? opts : {};
+    var minVal = hasFiniteThreshold(options.warnThreshold) && options.min !== undefined ? Number(options.min) : (hasFiniteThreshold(options.min) ? Number(options.min) : spec.min);
+    var maxVal = hasFiniteThreshold(options.max) ? Number(options.max) : spec.max;
+    var warnThr = hasFiniteThreshold(options.warnThreshold)
+      ? Number(options.warnThreshold)
+      : (meta.warnDirection === 'low' ? spec.lowRedline : spec.redline);
+    var showValue = options.showValue !== false;
+    var expectedSig = [meta.id, minVal, maxVal, showValue ? '1' : '0', warnThr || ''].join('|');
+
+    var wrap = containerEl.querySelector('.e46-half-wrap');
+    if (!wrap || wrap.getAttribute('data-half-sig') !== expectedSig) {
+      containerEl.innerHTML = renderHalfGaugeSVG(pid, value, isWarn, opts);
+      return true;
+    }
+
+    var displayVal = formatPidValue(meta, value);
+    var numVal = toNumericPidValue(meta, value);
+    var warnCfg = hasFiniteThreshold(options.warnThreshold) ? { warnThreshold: Number(options.warnThreshold) } : null;
+    var warnFlag = computeIsWarn(meta, warnCfg, numVal, isWarn, displayVal);
+    var pct = displayVal === '--' ? 0 : clamp((numVal - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1);
+    var needleAngle = -90 + pct * 180;
+
+    var accentCol = 'var(--accent-primary, var(--accent, #FF7B00))';
+    var critCol = 'var(--alarm-color, var(--crit, #FF1E00))';
+    var textCol = 'var(--text-main, var(--text-primary, #F2F2F0))';
+
+    wrap.classList.toggle('is-warn', warnFlag);
+    var critGlow = wrap.querySelector('.dial-backlight-critical');
+    if (critGlow) critGlow.setAttribute('opacity', warnFlag ? '0.88' : '0');
+
+    var prog = wrap.querySelector('.e46-half-progress');
+    if (prog) {
+      prog.setAttribute('d', (displayVal !== '--' && pct > 0.005) ? describeDialArc(100, 96, 74, -90, needleAngle) : '');
+      prog.setAttribute('stroke', warnFlag ? critCol : accentCol);
+    }
+
+    var needle = wrap.querySelector('.e46-half-needle');
+    if (needle) {
+      needle.style.display = displayVal === '--' ? 'none' : '';
+      needle.setAttribute('transform', 'rotate(' + needleAngle.toFixed(1) + ' 100 96)');
+      var poly = needle.querySelector('.e46-half-needle-poly');
+      if (poly) poly.setAttribute('fill', warnFlag ? critCol : textCol);
+    }
+
+    var valEl = wrap.querySelector('.e46-half-val');
+    if (valEl) {
+      valEl.textContent = displayVal;
+      valEl.setAttribute('fill', warnFlag ? critCol : textCol);
+    }
+    return true;
+  }
+
   function renderAnalogDialSVG(pid, value, isWarn, opts) {
     var meta = PID_CATALOG[pid] || PID_CATALOG.rpm;
     var spec = DIAL_SPECS[meta.id] || DIAL_SPECS.rpm;
     var options = opts && typeof opts === 'object' ? opts : {};
     var displayVal = formatPidValue(meta, value);
     var numVal = toNumericPidValue(meta, value);
-    var warnCfg = hasFiniteThreshold(options.warnThreshold)
-      ? { warnThreshold: Number(options.warnThreshold) }
-      : null;
+    var warnCfg = hasFiniteThreshold(options.warnThreshold) ? { warnThreshold: Number(options.warnThreshold) } : null;
     var warnFlag = computeIsWarn(meta, warnCfg, numVal, isWarn, displayVal);
     var warnText = typeof options.warnText === 'string' && options.warnText.trim()
       ? options.warnText.trim()
       : (meta.warnDirection === 'low' ? 'NÍZKÁ HODNOTA' : 'LIMIT PŘEKROČEN');
 
-    var svg = buildRoundDialSVG(meta, spec, displayVal, numVal, warnFlag, {
+    var dialOpts = {
       compact: Boolean(options.compact),
       showProgress: options.showProgress !== false,
       warnThreshold: options.warnThreshold,
-      title: options.title || options.label
-    });
+      title: options.title || options.label,
+      thermalAura: options.thermalAura
+    };
+    var sig = getDialStructureSig(meta, spec, dialOpts);
+    var svg = buildRoundDialSVG(meta, spec, displayVal, numVal, warnFlag, dialOpts);
 
     return (
-      '<div class="e46-dial-wrap' + (warnFlag ? ' is-warn' : '') + '" data-pid="' + escapeHtml(meta.id) + '">' +
+      '<div class="e46-dial-wrap' + (warnFlag ? ' is-warn' : '') + '" data-pid="' + escapeHtml(meta.id) + '" data-dial-sig="' + escapeHtml(sig) + '" data-thermal="' + escapeHtml(options.thermalAura || '') + '">' +
         svg +
         '<span class="e46-dial-warn-pill warning-pill"' + (warnFlag ? '' : ' style="display:none"') + '>' + escapeHtml(warnText) + '</span>' +
       '</div>'
     );
   }
 
+  function patchAnalogDialDOM(containerEl, pid, value, isWarn, opts) {
+    if (!containerEl) return false;
+    var meta = PID_CATALOG[pid] || PID_CATALOG.rpm;
+    var spec = DIAL_SPECS[meta.id] || DIAL_SPECS.rpm;
+    var options = opts && typeof opts === 'object' ? opts : {};
+    var dialOpts = {
+      compact: Boolean(options.compact),
+      showProgress: options.showProgress !== false,
+      warnThreshold: options.warnThreshold,
+      title: options.title || options.label,
+      thermalAura: options.thermalAura
+    };
+    var expectedSig = getDialStructureSig(meta, spec, dialOpts);
+    var wrap = containerEl.querySelector('.e46-dial-wrap');
+
+    if (!wrap || wrap.getAttribute('data-dial-sig') !== expectedSig) {
+      containerEl.innerHTML = renderAnalogDialSVG(pid, value, isWarn, opts);
+      return true;
+    }
+
+    var displayVal = formatPidValue(meta, value);
+    var numVal = toNumericPidValue(meta, value);
+    var warnCfg = hasFiniteThreshold(options.warnThreshold) ? { warnThreshold: Number(options.warnThreshold) } : null;
+    var warnFlag = computeIsWarn(meta, warnCfg, numVal, isWarn, displayVal);
+    var warnText = typeof options.warnText === 'string' && options.warnText.trim()
+      ? options.warnText.trim()
+      : (meta.warnDirection === 'low' ? 'NÍZKÁ HODNOTA' : 'LIMIT PŘEKROČEN');
+
+    var pct = displayVal === '--' ? 0 : clamp((numVal - spec.min) / Math.max(0.0001, spec.max - spec.min), 0, 1);
+    var needleAngle = -120 + pct * 240;
+
+    var accentCol = 'var(--accent-primary, var(--accent, #FF7B00))';
+    var critCol = 'var(--alarm-color, var(--crit, #FF1E00))';
+    var textCol = 'var(--text-main, var(--text-primary, #F2F2F0))';
+
+    var thermalAura = meta.id === 'coolantC' ? (options.thermalAura || 'cold') : '';
+    wrap.classList.toggle('is-warn', warnFlag);
+    wrap.setAttribute('data-thermal', thermalAura);
+
+    var bezel = wrap.querySelector('.e46-dial-bezel');
+    if (bezel) {
+      bezel.setAttribute('stroke', warnFlag ? critCol : (thermalAura === 'cold' ? '#38BDF8' : (thermalAura === 'ready' ? '#00E676' : 'var(--border-strong, #2A303B)')));
+    }
+
+    var critGlow = wrap.querySelector('.dial-backlight-critical');
+    if (critGlow) critGlow.setAttribute('opacity', warnFlag ? '0.94' : '0');
+
+    if (meta.id === 'coolantC') {
+      var coldGlow = wrap.querySelector('.dial-backlight-cold');
+      var readyGlow = wrap.querySelector('.dial-backlight-ready');
+      if (coldGlow) coldGlow.setAttribute('opacity', !warnFlag && thermalAura === 'cold' ? '0.95' : '0');
+      if (readyGlow) readyGlow.setAttribute('opacity', !warnFlag && thermalAura === 'ready' ? '0.95' : '0');
+    }
+
+    var prog = wrap.querySelector('.e46-dial-progress');
+    if (prog) {
+      var sweepCol = warnFlag ? critCol : (thermalAura === 'cold' ? '#38BDF8' : (thermalAura === 'ready' ? '#00E676' : accentCol));
+      prog.setAttribute('d', (dialOpts.showProgress && displayVal !== '--' && pct > 0.005) ? describeDialArc(100, 100, 79, -120, needleAngle) : '');
+      prog.setAttribute('stroke', sweepCol);
+    }
+
+    var needleGroup = wrap.querySelector('.e46-dial-needle');
+    if (needleGroup) {
+      needleGroup.style.display = displayVal === '--' ? 'none' : '';
+      needleGroup.setAttribute('transform', 'rotate(' + needleAngle.toFixed(1) + ' 100 100)');
+      var poly = needleGroup.querySelector('.e46-dial-needle-poly');
+      if (poly) poly.setAttribute('fill', warnFlag ? critCol : accentCol);
+    }
+
+    var hub = wrap.querySelector('.e46-dial-hub');
+    if (hub) hub.setAttribute('stroke', warnFlag ? critCol : accentCol);
+
+    var box = wrap.querySelector('.e46-dial-box');
+    if (box) box.setAttribute('stroke', warnFlag ? critCol : 'var(--border-color, #232833)');
+
+    var valEl = wrap.querySelector('.e46-dial-val');
+    if (valEl) {
+      valEl.textContent = displayVal;
+      valEl.setAttribute('fill', warnFlag ? critCol : textCol);
+    }
+
+    var pill = wrap.querySelector('.e46-dial-warn-pill');
+    if (pill) {
+      pill.style.display = warnFlag ? '' : 'none';
+      pill.textContent = warnText;
+    }
+
+    return true;
+  }
+
   function renderSparklineHTML(meta, displayVal, history, isWarn, opts) {
     var pts = Array.isArray(history) && history.length > 0 ? history : [];
-    var w = 220;
-    var h = 58;
-    var padY = 6;
-
-    var minV = Infinity;
-    var maxV = -Infinity;
+    var w = 220, h = 58, padY = 6;
+    var minV = Infinity, maxV = -Infinity;
     for (var i = 0; i < pts.length; i++) {
       var v = Number(pts[i]);
       if (Number.isFinite(v)) {
@@ -1675,9 +1847,7 @@
       span = hi - lo;
     }
 
-    var polyPoints = '';
-    var lastX = w;
-    var lastY = h / 2;
+    var polyPoints = '', lastX = w, lastY = h / 2;
     if (hasData) {
       var coords = [];
       var count = pts.length;
@@ -1700,24 +1870,22 @@
     var maxLabel = peak && peak.max !== null ? Number(peak.max).toFixed(meta.decimals) : (hasData ? maxV.toFixed(meta.decimals) : '--');
 
     return (
-      '<div class="e46-wg e46-wg--sparkline' + (isWarn ? ' is-warn' : '') + '">' +
+      '<div class="e46-wg e46-wg--sparkline' + (isWarn ? ' is-warn' : '') + '" data-wg-kind="sparkline" data-pid="' + escapeHtml(meta.id) + '">' +
         '<div class="e46-wg-spark-head">' +
           '<div class="e46-wg-readout">' +
             '<span class="e46-wg-val" style="font-variant-numeric:tabular-nums">' + escapeHtml(displayVal) + '</span>' +
             (meta.unit ? '<span class="e46-wg-unit">' + escapeHtml(meta.unit) + '</span>' : '') +
           '</div>' +
           '<div class="e46-wg-minmax" style="font-variant-numeric:tabular-nums">' +
-            '<span>MIN ' + escapeHtml(minLabel) + '</span>' +
-            '<span>MAX ' + escapeHtml(maxLabel) + '</span>' +
+            '<span class="e46-wg-min">MIN ' + escapeHtml(minLabel) + '</span>' +
+            '<span class="e46-wg-max">MAX ' + escapeHtml(maxLabel) + '</span>' +
           '</div>' +
         '</div>' +
         '<svg class="e46-wg-spark-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' +
           '<line x1="0" y1="' + (h / 2) + '" x2="' + w + '" y2="' + (h / 2) + '" stroke="var(--border-color, #23262b)" stroke-width="1" stroke-dasharray="3 3" />' +
-          (polyPoints
-            ? '<polygon points="0,' + h + ' ' + polyPoints + ' ' + w + ',' + h + '" fill="' + strokeColor + '" opacity="0.14" />' +
-              '<polyline points="' + polyPoints + '" fill="none" stroke="' + strokeColor + '" stroke-width="2" stroke-linejoin="miter" />' +
-              '<circle cx="' + lastX.toFixed(1) + '" cy="' + lastY.toFixed(1) + '" r="3" fill="' + strokeColor + '" />'
-            : '<text x="' + (w / 2) + '" y="' + (h / 2 + 4) + '" text-anchor="middle" fill="var(--text-muted, #8e959e)" font-size="10">ČEKÁNÍ NA DATA</text>') +
+          '<polygon class="e46-spark-area" points="' + (polyPoints ? '0,' + h + ' ' + polyPoints + ' ' + w + ',' + h : '') + '" fill="' + strokeColor + '" opacity="' + (polyPoints ? '0.14' : '0') + '" />' +
+          '<polyline class="e46-spark-line" points="' + polyPoints + '" fill="none" stroke="' + strokeColor + '" stroke-width="2" stroke-linejoin="miter" />' +
+          '<circle class="e46-spark-dot" cx="' + lastX.toFixed(1) + '" cy="' + lastY.toFixed(1) + '" r="3" fill="' + strokeColor + '" opacity="' + (polyPoints ? '1' : '0') + '" />' +
         '</svg>' +
       '</div>'
     );
@@ -1726,6 +1894,11 @@
   function renderWidgetHTML(widget, value, history, isWarn, opts) {
     var w = widget && typeof widget === 'object' ? widget : { pid: 'rpm', style: 'digital' };
     var meta = PID_CATALOG[w.pid] || PID_CATALOG.rpm;
+
+    if (meta.id === 'gForce' && E46.GForce && typeof E46.GForce.renderFrictionCircleSVG === 'function') {
+      return E46.GForce.renderFrictionCircleSVG({});
+    }
+
     var style = normalizeStyle(w.style);
     var displayVal = formatPidValue(meta, value);
     var numVal = toNumericPidValue(meta, value);
@@ -1734,14 +1907,13 @@
     var warnNum = hasFiniteThreshold(w.warnThreshold) ? Number(w.warnThreshold) : meta.defaultWarn;
     var warnStr = warnNum.toFixed(meta.decimals);
 
-    if (style === 'bar') {
-      return renderBarHTML(meta, displayVal, pct, warnFlag, opts);
-    }
+    if (style === 'bar') return renderBarHTML(meta, displayVal, pct, warnFlag, opts);
     if (style === 'analog') {
       var dialHtml = renderAnalogDialSVG(meta.id, value, warnFlag, {
         compact: true,
         warnThreshold: hasFiniteThreshold(w.warnThreshold) ? Number(w.warnThreshold) : undefined,
-        title: w.title || meta.shortLabel
+        title: w.title || meta.shortLabel,
+        thermalAura: opts && opts.thermalAura
       });
       return '<div class="e46-wg e46-wg--analog' + (warnFlag ? ' is-warn' : '') + '">' + dialHtml + '</div>';
     }
@@ -1759,10 +1931,150 @@
     return renderDigitalHTML(meta, w, displayVal, pct, warnStr, warnFlag, opts);
   }
 
+  /**
+   * Zero-DOM-thrash in-place patcher for modular widget tile bodies.
+   */
+  function patchWidgetBodyDOM(bodyEl, widget, value, history, isWarn, opts) {
+    if (!bodyEl) return;
+    var w = widget && typeof widget === 'object' ? widget : { pid: 'rpm', style: 'digital' };
+    var meta = PID_CATALOG[w.pid] || PID_CATALOG.rpm;
+
+    if (meta.id === 'gForce' && E46.GForce && typeof E46.GForce.patchFrictionCircleDOM === 'function') {
+      E46.GForce.patchFrictionCircleDOM(bodyEl, {});
+      return;
+    }
+
+    var style = normalizeStyle(w.style);
+    var displayVal = formatPidValue(meta, value);
+    var numVal = toNumericPidValue(meta, value);
+    var pct = displayVal === '--' ? 0 : clamp((numVal - meta.min) / Math.max(0.0001, meta.max - meta.min), 0, 1);
+    var warnFlag = computeIsWarn(meta, w, numVal, isWarn, displayVal);
+    var warnNum = hasFiniteThreshold(w.warnThreshold) ? Number(w.warnThreshold) : meta.defaultWarn;
+    var warnStr = warnNum.toFixed(meta.decimals);
+
+    if (style === 'analog') {
+      var analogWrap = bodyEl.querySelector('.e46-wg--analog');
+      if (!analogWrap) {
+        bodyEl.innerHTML = renderWidgetHTML(w, value, history, warnFlag, opts);
+        return;
+      }
+      analogWrap.classList.toggle('is-warn', warnFlag);
+      patchAnalogDialDOM(analogWrap, meta.id, value, warnFlag, {
+        compact: true,
+        warnThreshold: hasFiniteThreshold(w.warnThreshold) ? Number(w.warnThreshold) : undefined,
+        title: w.title || meta.shortLabel,
+        thermalAura: opts && opts.thermalAura
+      });
+      return;
+    }
+
+    if (style === 'half-gauge') {
+      var halfWrap = bodyEl.querySelector('.e46-wg--half-gauge');
+      if (!halfWrap) {
+        bodyEl.innerHTML = renderWidgetHTML(w, value, history, warnFlag, opts);
+        return;
+      }
+      halfWrap.classList.toggle('is-warn', warnFlag);
+      patchHalfGaugeDOM(halfWrap, meta.id, value, warnFlag, {
+        warnThreshold: hasFiniteThreshold(w.warnThreshold) ? Number(w.warnThreshold) : undefined,
+        title: w.title || meta.shortLabel
+      });
+      return;
+    }
+
+    var root = bodyEl.querySelector('[data-wg-kind="' + style + '"][data-pid="' + meta.id + '"]');
+    if (!root) {
+      bodyEl.innerHTML = renderWidgetHTML(w, value, history, warnFlag, opts);
+      return;
+    }
+
+    root.classList.toggle('is-warn', warnFlag);
+    var valEl = root.querySelector('.e46-wg-val');
+    if (valEl) valEl.textContent = displayVal;
+
+    var peak = opts && opts.peak ? opts.peak : null;
+    if (style === 'digital') {
+      var peakText = peak ? formatPeakRange(meta, peak) : '';
+      var subRight = root.querySelector('.e46-wg-sub-right');
+      if (subRight) subRight.textContent = peakText || ('LIM ' + warnStr);
+      var fill = root.querySelector('.e46-wg-fill');
+      if (fill) fill.style.width = (pct * 100).toFixed(1) + '%';
+    } else if (style === 'bar') {
+      var segs = root.querySelectorAll('.e46-wg-seg');
+      var lit = displayVal === '--' ? 0 : Math.round(pct * segs.length);
+      for (var s = 0; s < segs.length; s++) {
+        segs[s].classList.toggle('is-on', s < lit);
+      }
+      var scaleLeft = root.querySelector('.e46-wg-scale-left');
+      if (scaleLeft && peak) {
+        var pt = formatPeakRange(meta, peak);
+        if (pt) scaleLeft.textContent = pt;
+      }
+    } else if (style === 'sparkline') {
+      var pts = Array.isArray(history) ? history : getSparklineData(meta.id, 15);
+      var wSvg = 220, hSvg = 58, padY = 6;
+      var minV = Infinity, maxV = -Infinity;
+      for (var i = 0; i < pts.length; i++) {
+        var v = Number(pts[i]);
+        if (Number.isFinite(v)) {
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+      }
+      var hasData = pts.length > 0 && Number.isFinite(minV);
+      var lo = hasData ? minV : meta.min;
+      var hi = hasData ? maxV : meta.max;
+      var span = hi - lo;
+      if (span < Math.max(0.05, (meta.max - meta.min) * 0.08)) {
+        var pad = Math.max(0.05, (meta.max - meta.min) * 0.04);
+        lo -= pad;
+        hi += pad;
+        span = hi - lo;
+      }
+      var polyPoints = '', lastX = wSvg, lastY = hSvg / 2;
+      if (hasData) {
+        var coords = [];
+        for (var k = 0; k < pts.length; k++) {
+          var x = pts.length === 1 ? wSvg : (k / (pts.length - 1)) * wSvg;
+          var norm = clamp((Number(pts[k]) - lo) / span, 0, 1);
+          var y = (hSvg - padY) - norm * (hSvg - padY * 2);
+          coords.push(x.toFixed(1) + ',' + y.toFixed(1));
+          lastX = x;
+          lastY = y;
+        }
+        polyPoints = coords.join(' ');
+      }
+      var strokeCol = warnFlag ? 'var(--alarm-color, var(--crit, #ff2a1f))' : 'var(--accent-primary, var(--accent, #ff7b00))';
+      var area = root.querySelector('.e46-spark-area');
+      var line = root.querySelector('.e46-spark-line');
+      var dot = root.querySelector('.e46-spark-dot');
+      if (area) {
+        area.setAttribute('points', polyPoints ? '0,' + hSvg + ' ' + polyPoints + ' ' + wSvg + ',' + hSvg : '');
+        area.setAttribute('fill', strokeCol);
+        area.setAttribute('opacity', polyPoints ? '0.14' : '0');
+      }
+      if (line) {
+        line.setAttribute('points', polyPoints);
+        line.setAttribute('stroke', strokeCol);
+      }
+      if (dot) {
+        dot.setAttribute('cx', lastX.toFixed(1));
+        dot.setAttribute('cy', lastY.toFixed(1));
+        dot.setAttribute('fill', strokeCol);
+        dot.setAttribute('opacity', polyPoints ? '1' : '0');
+      }
+      var minEl = root.querySelector('.e46-wg-min');
+      var maxEl = root.querySelector('.e46-wg-max');
+      if (minEl) minEl.textContent = 'MIN ' + (peak && peak.min !== null ? Number(peak.min).toFixed(meta.decimals) : (hasData ? minV.toFixed(meta.decimals) : '--'));
+      if (maxEl) maxEl.textContent = 'MAX ' + (peak && peak.max !== null ? Number(peak.max).toFixed(meta.decimals) : (hasData ? maxV.toFixed(meta.decimals) : '--'));
+    }
+  }
+
   E46.Telemetry = {
     PID_CATALOG: PID_CATALOG,
     WIDGET_STYLES: WIDGET_STYLES,
     WIDGET_SIZES: WIDGET_SIZES,
+    setVehicleProfile: setVehicleProfile,
     processFrame: processFrame,
     armDragRace: armDragRace,
     resetDragRace: resetDragRace,
@@ -1783,7 +2095,10 @@
     reorderWidget: reorderWidget,
     resetWidgets: resetWidgets,
     renderWidgetHTML: renderWidgetHTML,
+    patchWidgetBodyDOM: patchWidgetBodyDOM,
     renderAnalogDialSVG: renderAnalogDialSVG,
-    renderHalfGaugeSVG: renderHalfGaugeSVG
+    patchAnalogDialDOM: patchAnalogDialDOM,
+    renderHalfGaugeSVG: renderHalfGaugeSVG,
+    patchHalfGaugeDOM: patchHalfGaugeDOM
   };
 })(typeof window !== 'undefined' ? window : globalThis);

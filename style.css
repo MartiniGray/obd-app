@@ -2028,3 +2028,329 @@ input[type="range"]::-webkit-slider-thumb {
   .metric-value-md { font-size: 18px; }
   .blackbox-dual-svg { height: 84px; }
 }
+
+
+/* ==========================================================================
+   V2 UPGRADES: 75°C THERMAL GLOW, GARAGE/VIN, G-FORCE, TRIP MAP & LOGBOOK
+   ========================================================================== */
+
+.cluster-brand-btn {
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.cluster-brand-btn:hover {
+  background: var(--bg-elevated);
+}
+
+/* 75°C Thermal Readiness Glow (Blue Cold < 75°C -> Green Ready >= 75°C -> Red Overheat) */
+.thermal-pill[data-thermal="cold"] {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: radial-gradient(circle at 35% 50%, rgba(56, 189, 248, 0.24), var(--bg-inset) 85%);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+}
+.thermal-pill[data-thermal="cold"] .thermal-label,
+.thermal-pill[data-thermal="cold"] .thermal-temp {
+  color: #7DD3FC;
+}
+
+.thermal-pill[data-thermal="ready"] {
+  border-color: rgba(0, 230, 118, 0.68);
+  background: radial-gradient(circle at 35% 50%, rgba(0, 230, 118, 0.20), var(--bg-inset) 85%);
+  box-shadow: 0 0 12px rgba(0, 230, 118, 0.25);
+}
+.thermal-pill[data-thermal="ready"] .thermal-label {
+  color: var(--ok);
+}
+
+.widget-tile[data-pid="coolantC"][data-thermal="cold"],
+.master-card[data-master="coolantC"][data-thermal="cold"],
+.analog-dial-card[data-pid="coolantC"][data-thermal="cold"] {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.18), var(--bg-panel) 78%);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.22), inset 0 0 14px rgba(56, 189, 248, 0.12);
+}
+.widget-tile[data-pid="coolantC"][data-thermal="cold"] .e46-wg-val,
+.master-card[data-master="coolantC"][data-thermal="cold"] .master-val {
+  color: #7DD3FC;
+}
+.widget-tile[data-pid="coolantC"][data-thermal="cold"] .e46-spark-line,
+.widget-tile[data-pid="coolantC"][data-thermal="cold"] .e46-spark-dot {
+  stroke: #38BDF8;
+  fill: #38BDF8;
+}
+.widget-tile[data-pid="coolantC"][data-thermal="cold"] .e46-spark-area {
+  fill: #38BDF8;
+}
+
+.widget-tile[data-pid="coolantC"][data-thermal="ready"],
+.master-card[data-master="coolantC"][data-thermal="ready"],
+.analog-dial-card[data-pid="coolantC"][data-thermal="ready"] {
+  border-color: rgba(0, 230, 118, 0.65);
+  background: radial-gradient(circle at 50% 45%, rgba(0, 230, 118, 0.17), var(--bg-panel) 78%);
+  box-shadow: 0 0 18px rgba(0, 230, 118, 0.22), inset 0 0 14px rgba(0, 230, 118, 0.10);
+}
+.widget-tile[data-pid="coolantC"][data-thermal="ready"] .e46-wg-val,
+.master-card[data-master="coolantC"][data-thermal="ready"] .master-val {
+  color: var(--ok);
+}
+.widget-tile[data-pid="coolantC"][data-thermal="ready"] .e46-spark-line,
+.widget-tile[data-pid="coolantC"][data-thermal="ready"] .e46-spark-dot {
+  stroke: var(--ok);
+  fill: var(--ok);
+}
+.widget-tile[data-pid="coolantC"][data-thermal="ready"] .e46-spark-area {
+  fill: var(--ok);
+}
+
+.widget-tile[data-pid="coolantC"][data-thermal="overheat"],
+.master-card[data-master="coolantC"][data-thermal="overheat"],
+.analog-dial-card[data-pid="coolantC"][data-thermal="overheat"] {
+  border-color: var(--alarm-color);
+  box-shadow: 0 0 20px rgba(255, 30, 0, 0.30);
+}
+
+@keyframes thermalReadyGlow {
+  0% { box-shadow: 0 0 0 rgba(0, 230, 118, 0); }
+  45% { box-shadow: 0 0 28px rgba(0, 230, 118, 0.58), inset 0 0 20px rgba(0, 230, 118, 0.26); }
+  100% { box-shadow: 0 0 18px rgba(0, 230, 118, 0.22), inset 0 0 14px rgba(0, 230, 118, 0.10); }
+}
+
+.just-warmed {
+  animation: thermalReadyGlow 1.3s ease-out 2;
+}
+
+/* REC pill */
+.rec-pill {
+  border-color: var(--border-strong);
+}
+.rec-pill.is-recording {
+  border-color: var(--alarm-color);
+  background: var(--alarm-dim);
+  color: #FFFFFF;
+}
+
+/* G-Force Friction Circle Widget */
+.e46-wg--gforce {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.gforce-svg {
+  width: 100%;
+  max-width: 170px;
+  height: auto;
+  display: block;
+}
+.gforce-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.gforce-meta .gf-live {
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+/* Moje garáž & VIN Dekodér */
+.garage-select-row,
+.garage-vin-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.garage-select-row .input-field,
+.garage-vin-row .input-field {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.garage-edit-details {
+  border-top: 1px solid var(--border-color);
+  padding-top: 8px;
+}
+.garage-edit-summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  list-style: none;
+}
+.pid-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.pid-cap-badge {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-color);
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+}
+.pid-cap-badge.is-ok {
+  border-color: rgba(0, 230, 118, 0.5);
+  color: var(--ok);
+}
+.pid-cap-badge.is-off {
+  opacity: 0.48;
+  text-decoration: line-through;
+}
+
+.demo-car-switch,
+.demo-actions-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.demo-car-switch .btn.is-on {
+  border-color: var(--accent-primary);
+  background: var(--accent-dim);
+  color: var(--text-main);
+}
+
+/* Trasy & Telemetrická mapa */
+.ride-subnav-toolbar {
+  flex-wrap: wrap;
+}
+.trip-map-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.trip-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.trip-poi-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trip-poi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-color);
+  background: var(--bg-inset);
+  font-size: 11px;
+  font-weight: 700;
+}
+.trip-leaflet-map {
+  width: 100%;
+  height: 310px;
+  min-height: 240px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-inset);
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+.touge-poi-icon {
+  background: transparent;
+  border: 0;
+}
+.touge-poi-badge {
+  background: #0D0F14;
+  border: 2px solid #FF7B00;
+  border-radius: 6px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.leaflet-container {
+  background: #080808;
+  font-family: inherit;
+}
+.trip-leaflet-map.is-dark-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
+}
+.trip-controls-bar .chip-btn {
+  min-height: 36px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.trip-elevation-wrap {
+  width: 100%;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  padding: 6px 8px;
+}
+.elev-svg {
+  width: 100%;
+  height: 110px;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+.trip-logbook-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trip-log-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-inset);
+}
+.trip-log-row.is-selected {
+  border-color: var(--accent-primary);
+  background: var(--accent-dim);
+}
+.trip-log-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.trip-log-stats {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.trip-log-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .demo-car-switch,
+  .demo-actions-pair {
+    grid-template-columns: 1fr;
+  }
+  .trip-leaflet-map {
+    height: 260px;
+  }
+}
