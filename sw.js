@@ -1,10 +1,27 @@
 'use strict';
 
-const CACHE_NAME = 'obd2-telemetry-v4';
+const CACHE_NAME = 'obd2-redesign-v1';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css',
+  './app.css',
+  './ui.js',
+  './vin-database.js',
+  './fonts/Barlow-400-latin-ext.woff2',
+  './fonts/Barlow-400-latin.woff2',
+  './fonts/Barlow-500-latin-ext.woff2',
+  './fonts/Barlow-500-latin.woff2',
+  './fonts/Barlow-600-latin-ext.woff2',
+  './fonts/Barlow-600-latin.woff2',
+  './fonts/Barlow-700-latin-ext.woff2',
+  './fonts/Barlow-700-latin.woff2',
+  './fonts/BarlowSemiCondensed-500-latin-ext.woff2',
+  './fonts/BarlowSemiCondensed-500-latin.woff2',
+  './fonts/BarlowSemiCondensed-600-latin-ext.woff2',
+  './fonts/BarlowSemiCondensed-600-latin.woff2',
+  './fonts/BarlowSemiCondensed-700-latin-ext.woff2',
+  './fonts/BarlowSemiCondensed-700-latin.woff2',
+  './fonts/fonts.css',
   './db-store.js',
   './vin-garage.js',
   './gforce-engine.js',
@@ -13,7 +30,6 @@ const APP_SHELL_ASSETS = [
   './diagnostics-guard.js',
   './trip-recorder.js',
   './demo-sim.js',
-  './app.js',
   './manifest.json',
   './apple-touch-icon.png',
   './icon-192.png',
