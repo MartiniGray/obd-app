@@ -250,8 +250,8 @@ h1, h2, h3, p { margin: 0; }
   background: var(--alarm-color); color: #fff; font-size: 11px; line-height: 17px; text-align: center;
 }
 
-/* Inline topbar navigation for landscape / tablets / desktops (replaces side rail) */
-@media (min-width: 720px), (orientation: landscape) and (min-width: 640px) {
+/* Inline topbar navigation ONLY on wide tablets / desktops (never on phone landscape) */
+@media (min-width: 720px) and (min-height: 521px) {
   .tabbar { display: none; }
   .topbar-nav { display: flex; }
   .topbar-nav .tab {
@@ -270,20 +270,15 @@ h1, h2, h3, p { margin: 0; }
   .topbar-nav .tab-badge { position: static; margin-left: 2px; }
   .main { padding-bottom: calc(var(--pad) + var(--safe-b)); }
 }
-@media (orientation: landscape) and (max-width: 740px) {
-  .topbar-nav .tab { padding: 0 8px; }
-  .topbar-nav .tab span { display: none; }
-}
-@media (orientation: landscape) and (max-height: 460px) {
+@media (orientation: landscape) and (max-height: 520px) {
   :root { --topbar-h: 40px; --pad: 10px; --gap: 8px; }
   .topbar { position: static; min-height: 40px; gap: 6px; }
-  .car-name { font-size: 14px; max-width: 130px; }
+  .topbar-nav, .tabbar { display: none !important; }
+  .car-name { font-size: 14px; max-width: 180px; }
   .car-sub, .screen-sub { display: none; }
-  .topbar-nav .tab { height: 30px; padding: 0 8px; gap: 4px; font-size: 12px; }
-  .topbar-nav .tab .ic { width: 16px; height: 16px; }
   .pill { height: 28px; padding: 0 8px; font-size: 12px; }
   .icon-btn { width: 34px; height: 34px; }
-  .main { padding-top: 6px; }
+  .main { padding-top: 6px; padding-bottom: calc(var(--pad) + var(--safe-b)); }
   .screen-head { margin-bottom: 6px; gap: 6px; }
   .seg-btn { min-height: 28px; padding: 0 10px; font-size: 13px; }
   .screen-head .btn { min-height: 30px; padding: 0 10px; font-size: 13px; }
@@ -437,7 +432,7 @@ html[data-theme="yellow-track"] {
   --line-strong: #FFD600;
   --led-off: #171717;
 }
-@media (orientation: landscape) and (max-height: 460px) {
+@media (orientation: landscape) and (max-height: 520px) {
   .shift-panel {
     flex-direction: row; align-items: center;
     padding: 5px 10px; gap: 10px; margin-bottom: 6px;
@@ -646,7 +641,7 @@ html[data-theme="yellow-track"] {
   .dials[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dials[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (orientation: landscape) and (max-height: 460px) {
+@media (orientation: landscape) and (max-height: 520px) {
   .tiles { gap: 6px; }
   .tile { min-height: 84px; padding: 6px 9px; gap: 3px; }
   .tile.size-2x2 { min-height: 174px; }
@@ -765,7 +760,7 @@ html[data-theme="yellow-track"] {
 .drag-bests-inline { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--text-2); }
 .drag-bests-inline strong { color: var(--accent-primary); }
 
-@media (orientation: landscape) and (max-height: 460px) {
+@media (orientation: landscape) and (max-height: 520px) {
   .drag-stage-frame { padding: 8px 10px; gap: 6px; }
   .semaphore-bar { padding-bottom: 6px; gap: 8px; }
   .sema-lamp { width: 18px; height: 18px; }
