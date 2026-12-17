@@ -1580,7 +1580,7 @@
 
     var minVal = hasFiniteThreshold(options.min) ? Number(options.min) : spec.min;
     var maxVal = hasFiniteThreshold(options.max) ? Number(options.max) : spec.max;
-    var cx = 100, cy = 96, r = 74, startAngle = -90, endAngle = 90;
+    var cx = 100, cy = 94, r = 77, startAngle = -90, endAngle = 90;
     var uid = 'e46h_' + (++dialUidCounter);
     var warnGradId = 'e46HalfWarn_' + uid;
 
@@ -1588,60 +1588,126 @@
     var needleAngle = startAngle + pct * 180;
 
     var accentCol = 'var(--accent-primary, var(--accent, #FF7B00))';
+    var warnCol = 'var(--warn, #FF9500)';
     var critCol = 'var(--alarm-color, var(--crit, #FF1E00))';
+    var tickCol = 'var(--text-secondary, #9AA3B2)';
     var textCol = 'var(--text-main, var(--text-primary, #F2F2F0))';
     var mutedCol = 'var(--text-muted, #8E95A4)';
+    var dialBg = 'var(--bg-main, var(--bg-inset, #080808))';
+    var surfaceBg = 'var(--bg-panel, var(--bg-surface, #141414))';
     var trackCol = 'var(--border-color, #252A34)';
     var activeCol = warnFlag ? critCol : accentCol;
+    var bezelCol = warnFlag ? critCol : 'var(--border-strong, #2A303B)';
+    var boxStroke = warnFlag ? critCol : 'var(--border-color, #232833)';
 
-    var warnThr = hasFiniteThreshold(options.warnThreshold)
-      ? Number(options.warnThreshold)
-      : (meta.warnDirection === 'low' ? spec.lowRedline : spec.redline);
-    var warnArcHtml = '';
-    if (typeof warnThr === 'number') {
-      var wPct = clamp((warnThr - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1);
-      var wAngle = startAngle + wPct * 180;
+    var redline = spec.redline;
+    var lowRedline = spec.lowRedline;
+    var orangeZoneStart = spec.orangeZoneStart;
+    if (hasFiniteThreshold(options.warnThreshold)) {
+      var customThr = Number(options.warnThreshold);
       if (meta.warnDirection === 'low') {
-        if (wAngle > startAngle + 1) warnArcHtml = '<path d="' + describeDialArc(cx, cy, r + 9, startAngle, wAngle) + '" fill="none" stroke="' + critCol + '" stroke-width="3" stroke-opacity="0.88" />';
-      } else if (wAngle < endAngle - 1) {
-        warnArcHtml = '<path d="' + describeDialArc(cx, cy, r + 9, wAngle, endAngle) + '" fill="none" stroke="' + critCol + '" stroke-width="3" stroke-opacity="0.88" />';
+        lowRedline = customThr;
+      } else {
+        redline = customThr;
+        if (typeof orangeZoneStart === 'number' && orangeZoneStart >= redline) {
+          orangeZoneStart = redline - (maxVal - minVal) * 0.08;
+        }
       }
     }
 
+    var halfProgressD = (displayVal !== '--' && pct > 0.005) ? describeDialArc(cx, cy, r, startAngle, needleAngle) : '';
+    var arcsHtml = '';
+    arcsHtml += '<path d="' + describeDialArc(cx, cy, r, startAngle, endAngle) + '" fill="none" stroke="' + trackCol + '" stroke-width="4" stroke-opacity="0.6" />';
+    arcsHtml += '<path class="e46-half-progress" d="' + halfProgressD + '" fill="none" stroke="' + activeCol + '" stroke-width="5" stroke-opacity="0.82" />';
+
+    if (typeof orangeZoneStart === 'number' && typeof redline === 'number' && redline > orangeZoneStart) {
+      var oa1 = startAngle + clamp((orangeZoneStart - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1) * 180;
+      var oa2 = startAngle + clamp((redline - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1) * 180;
+      if (oa2 > oa1 + 0.5) {
+        arcsHtml += '<path d="' + describeDialArc(cx, cy, r, oa1, oa2) + '" fill="none" stroke="' + warnCol + '" stroke-width="5" stroke-opacity="0.85" />';
+      }
+    }
+    if (typeof redline === 'number' && redline < maxVal) {
+      var ra1 = startAngle + clamp((redline - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1) * 180;
+      arcsHtml += '<path d="' + describeDialArc(cx, cy, r, ra1, endAngle) + '" fill="none" stroke="' + critCol + '" stroke-width="5" stroke-opacity="0.92" />';
+    }
+    if (typeof lowRedline === 'number' && lowRedline > minVal) {
+      var la2 = startAngle + clamp((lowRedline - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1) * 180;
+      arcsHtml += '<path d="' + describeDialArc(cx, cy, r, startAngle, la2) + '" fill="none" stroke="' + critCol + '" stroke-width="5" stroke-opacity="0.92" />';
+    }
+
     var ticksHtml = '';
-    for (var i = 0; i <= 8; i++) {
-      var a = startAngle + (i / 8) * 180;
-      var p1 = polarToCartesian(cx, cy, r + 5, a);
-      var p2 = polarToCartesian(cx, cy, r + (i % 2 === 0 ? 11 : 8), a);
-      ticksHtml += '<line x1="' + p1.x.toFixed(1) + '" y1="' + p1.y.toFixed(1) + '" x2="' + p2.x.toFixed(1) + '" y2="' + p2.y.toFixed(1) + '" stroke="' + mutedCol + '" stroke-width="' + (i % 2 === 0 ? '1.8' : '1.0') + '" stroke-opacity="0.7" />';
+    var minorStep = spec.minorStep || ((maxVal - minVal) / 20);
+    var totalMinor = Math.max(1, Math.round((maxVal - minVal) / minorStep));
+    var majorTicks = Array.isArray(spec.majorTicks) ? spec.majorTicks : null;
+    var majorStep = spec.majorStep || ((maxVal - minVal) / 5);
+    var minorPerMajor = Math.max(1, Math.round(majorStep / minorStep));
+    var denseLabels = !majorTicks && (totalMinor / minorPerMajor) >= 8;
+
+    for (var k = 0; k <= totalMinor; k++) {
+      var val = Number((minVal + k * minorStep).toFixed(4));
+      if (val > maxVal + 1e-6) break;
+      var tPct = clamp((val - minVal) / Math.max(0.0001, maxVal - minVal), 0, 1);
+      var angle = startAngle + tPct * 180;
+      var isMajor = false;
+      if (majorTicks) {
+        for (var m = 0; m < majorTicks.length; m++) {
+          if (Math.abs(val - majorTicks[m]) < minorStep * 0.25) {
+            isMajor = true;
+            break;
+          }
+        }
+      } else {
+        isMajor = (k % minorPerMajor === 0);
+      }
+
+      var isRedTick = (typeof redline === 'number' && val >= redline - 1e-6) ||
+                      (typeof lowRedline === 'number' && val <= lowRedline + 1e-6);
+      var isOrangeTick = !isRedTick && typeof orangeZoneStart === 'number' && val >= orangeZoneStart - 1e-6;
+
+      var outerPos = polarToCartesian(cx, cy, 81, angle);
+      var innerPos = polarToCartesian(cx, cy, isMajor ? 69 : 75, angle);
+      var tStroke = isRedTick ? critCol : (isOrangeTick ? warnCol : tickCol);
+      var tWidth = isMajor ? 2.2 : 1.05;
+
+      ticksHtml += '<line x1="' + outerPos.x.toFixed(1) + '" y1="' + outerPos.y.toFixed(1) + '" x2="' + innerPos.x.toFixed(1) + '" y2="' + innerPos.y.toFixed(1) + '" stroke="' + tStroke + '" stroke-width="' + tWidth + '" stroke-linecap="round" />';
+
+      if (isMajor && (!denseLabels || k === 0 || k === totalMinor || k % (minorPerMajor * 2) === 0)) {
+        var labelPos = polarToCartesian(cx, cy, 56.5, angle);
+        var scaled = spec.scaleMultiplier ? val * spec.scaleMultiplier : val;
+        var dispTick = spec.tickDecimals > 0 ? scaled.toFixed(spec.tickDecimals) : String(Math.round(scaled));
+        var lblCol = isRedTick ? critCol : (isOrangeTick ? warnCol : textCol);
+        ticksHtml += '<text x="' + labelPos.x.toFixed(1) + '" y="' + (labelPos.y + 3.2).toFixed(1) + '" fill="' + lblCol + '" font-family="JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="800" text-anchor="middle">' + dispTick + '</text>';
+      }
     }
 
     var unitLabel = spec.unit || meta.unit || meta.shortLabel || '';
     var showValue = options.showValue !== false;
-    var valueFontSize = displayVal.length >= 5 ? 24 : 28;
-    var halfProgressD = (displayVal !== '--' && pct > 0.005) ? describeDialArc(cx, cy, r, startAngle, needleAngle) : '';
-    var sig = [meta.id, minVal, maxVal, showValue ? '1' : '0', warnThr || ''].join('|');
+    var valueFontSize = displayVal.length >= 5 ? 16 : 17.5;
+    var warnThrVal = hasFiniteThreshold(options.warnThreshold) ? Number(options.warnThreshold) : redline;
+    var sig = ['v2', meta.id, minVal, maxVal, showValue ? '1' : '0', warnThrVal || ''].join('|');
 
     return (
       '<div class="e46-half-wrap' + (warnFlag ? ' is-warn' : '') + '" data-pid="' + escapeHtml(meta.id) + '" data-half-sig="' + escapeHtml(sig) + '">' +
-        '<svg class="e46-half-svg" viewBox="0 0 200 120" role="img" aria-label="' + escapeHtml((options.title || meta.shortLabel) + ' ' + displayVal + ' ' + unitLabel) + '">' +
+        '<svg class="e46-half-svg" viewBox="0 0 200 136" role="img" aria-label="' + escapeHtml((options.title || meta.shortLabel) + ' ' + displayVal + ' ' + unitLabel) + '">' +
           '<defs>' +
-            '<radialGradient id="' + warnGradId + '" cx="50%" cy="85%" r="75%">' +
-              '<stop offset="0%" stop-color="#D90404" stop-opacity="0.68" />' +
+            '<radialGradient id="' + warnGradId + '" cx="50%" cy="72%" r="72%">' +
+              '<stop offset="0%" stop-color="#D90404" stop-opacity="0.72" />' +
               '<stop offset="100%" stop-color="#4A0000" stop-opacity="0" />' +
             '</radialGradient>' +
           '</defs>' +
-          '<path class="dial-backlight-critical" d="M 26 96 A 74 74 0 0 1 174 96 Z" fill="url(#' + warnGradId + ')" opacity="' + (warnFlag ? '0.88' : '0') + '" />' +
-          '<path d="' + describeDialArc(cx, cy, r, startAngle, endAngle) + '" fill="none" stroke="' + trackCol + '" stroke-width="10" stroke-linecap="butt" />' +
-          '<path class="e46-half-progress" d="' + halfProgressD + '" fill="none" stroke="' + activeCol + '" stroke-width="10" stroke-linecap="butt" />' +
-          warnArcHtml +
+          '<path class="e46-half-bezel" d="M 10 94 A 90 90 0 0 1 190 94 L 190 124 Q 190 132 182 132 L 18 132 Q 10 132 10 124 Z" fill="' + dialBg + '" stroke="' + bezelCol + '" stroke-width="2" />' +
+          '<path class="dial-backlight-critical" d="M 14 94 A 86 86 0 0 1 186 94 Z" fill="url(#' + warnGradId + ')" opacity="' + (warnFlag ? '0.9' : '0') + '" />' +
+          arcsHtml +
           ticksHtml +
           '<g class="e46-half-needle" transform="rotate(' + needleAngle.toFixed(1) + ' ' + cx + ' ' + cy + ')" style="' + (displayVal === '--' ? 'display:none' : '') + '">' +
-            '<polygon class="e46-half-needle-poly" points="98.1,52 101.9,52 100.7,14 99.3,14" fill="' + (warnFlag ? critCol : textCol) + '" />' +
+            '<polygon class="e46-half-needle-poly" points="98,99 102,99 100.8,20 99.2,20" fill="' + activeCol + '" />' +
           '</g>' +
+          '<circle class="e46-half-hub" cx="' + cx + '" cy="' + cy + '" r="6" fill="' + surfaceBg + '" stroke="' + activeCol + '" stroke-width="2.2" />' +
           (showValue
-            ? '<text class="e46-half-val" x="100" y="90" fill="' + (warnFlag ? critCol : textCol) + '" font-family="JetBrains Mono, ui-monospace, monospace" font-size="' + valueFontSize + '" font-weight="800" style="font-variant-numeric:tabular-nums" text-anchor="middle">' + escapeHtml(displayVal) + '</text>' +
-              '<text class="e46-half-unit" x="100" y="109" fill="' + mutedCol + '" font-family="Plus Jakarta Sans, system-ui, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.08em" text-anchor="middle">' + escapeHtml(unitLabel.toUpperCase()) + '</text>'
+            ? '<rect class="e46-half-box" x="54" y="102" width="92" height="27" rx="5" fill="' + surfaceBg + '" stroke="' + boxStroke + '" stroke-width="1.2" />' +
+              '<text class="e46-half-val" x="100" y="117.5" fill="' + (warnFlag ? critCol : textCol) + '" font-family="JetBrains Mono, ui-monospace, monospace" font-size="' + valueFontSize + '" font-weight="800" style="font-variant-numeric:tabular-nums" text-anchor="middle">' + escapeHtml(displayVal) + '</text>' +
+              '<text class="e46-half-unit" x="100" y="126.5" fill="' + mutedCol + '" font-family="Plus Jakarta Sans, system-ui, sans-serif" font-size="7.2" font-weight="700" letter-spacing="0.08em" text-anchor="middle">' + escapeHtml(unitLabel.toUpperCase()) + '</text>'
             : '') +
         '</svg>' +
       '</div>'
@@ -1653,13 +1719,13 @@
     var meta = PID_CATALOG[pid] || PID_CATALOG.rpm;
     var spec = DIAL_SPECS[meta.id] || DIAL_SPECS.rpm;
     var options = opts && typeof opts === 'object' ? opts : {};
-    var minVal = hasFiniteThreshold(options.warnThreshold) && options.min !== undefined ? Number(options.min) : (hasFiniteThreshold(options.min) ? Number(options.min) : spec.min);
+    var minVal = hasFiniteThreshold(options.min) ? Number(options.min) : spec.min;
     var maxVal = hasFiniteThreshold(options.max) ? Number(options.max) : spec.max;
     var warnThr = hasFiniteThreshold(options.warnThreshold)
       ? Number(options.warnThreshold)
       : (meta.warnDirection === 'low' ? spec.lowRedline : spec.redline);
     var showValue = options.showValue !== false;
-    var expectedSig = [meta.id, minVal, maxVal, showValue ? '1' : '0', warnThr || ''].join('|');
+    var expectedSig = ['v2', meta.id, minVal, maxVal, showValue ? '1' : '0', warnThr || ''].join('|');
 
     var wrap = containerEl.querySelector('.e46-half-wrap');
     if (!wrap || wrap.getAttribute('data-half-sig') !== expectedSig) {
@@ -1677,24 +1743,34 @@
     var accentCol = 'var(--accent-primary, var(--accent, #FF7B00))';
     var critCol = 'var(--alarm-color, var(--crit, #FF1E00))';
     var textCol = 'var(--text-main, var(--text-primary, #F2F2F0))';
+    var activeCol = warnFlag ? critCol : accentCol;
 
     wrap.classList.toggle('is-warn', warnFlag);
+    var bezel = wrap.querySelector('.e46-half-bezel');
+    if (bezel) bezel.setAttribute('stroke', warnFlag ? critCol : 'var(--border-strong, var(--line))');
+
     var critGlow = wrap.querySelector('.dial-backlight-critical');
-    if (critGlow) critGlow.setAttribute('opacity', warnFlag ? '0.88' : '0');
+    if (critGlow) critGlow.setAttribute('opacity', warnFlag ? '0.9' : '0');
 
     var prog = wrap.querySelector('.e46-half-progress');
     if (prog) {
-      prog.setAttribute('d', (displayVal !== '--' && pct > 0.005) ? describeDialArc(100, 96, 74, -90, needleAngle) : '');
-      prog.setAttribute('stroke', warnFlag ? critCol : accentCol);
+      prog.setAttribute('d', (displayVal !== '--' && pct > 0.005) ? describeDialArc(100, 94, 77, -90, needleAngle) : '');
+      prog.setAttribute('stroke', activeCol);
     }
 
     var needle = wrap.querySelector('.e46-half-needle');
     if (needle) {
       needle.style.display = displayVal === '--' ? 'none' : '';
-      needle.setAttribute('transform', 'rotate(' + needleAngle.toFixed(1) + ' 100 96)');
+      needle.setAttribute('transform', 'rotate(' + needleAngle.toFixed(1) + ' 100 94)');
       var poly = needle.querySelector('.e46-half-needle-poly');
-      if (poly) poly.setAttribute('fill', warnFlag ? critCol : textCol);
+      if (poly) poly.setAttribute('fill', activeCol);
     }
+
+    var hub = wrap.querySelector('.e46-half-hub');
+    if (hub) hub.setAttribute('stroke', activeCol);
+
+    var box = wrap.querySelector('.e46-half-box');
+    if (box) box.setAttribute('stroke', warnFlag ? critCol : 'var(--border-color, var(--line))');
 
     var valEl = wrap.querySelector('.e46-half-val');
     if (valEl) {

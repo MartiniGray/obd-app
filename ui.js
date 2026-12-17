@@ -267,6 +267,16 @@
     $('sw-island').checked = state.island === 'extra';
   }
 
+  function syncViewportMetrics() {
+    var vv = window.visualViewport;
+    var w = vv ? Math.round(vv.width) : window.innerWidth;
+    var h = vv ? Math.round(vv.height) : window.innerHeight;
+    if (w > 0 && h > 0) {
+      document.documentElement.style.setProperty('--app-w', w + 'px');
+      document.documentElement.style.setProperty('--app-h', h + 'px');
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Navigation
   // -------------------------------------------------------------------------
@@ -1339,6 +1349,12 @@
   // -------------------------------------------------------------------------
   async function init() {
     state.dials = loadDialCfg();
+    syncViewportMetrics();
+    window.addEventListener('resize', syncViewportMetrics, { passive: true });
+    window.addEventListener('orientationchange', function () { setTimeout(syncViewportMetrics, 120); }, { passive: true });
+    if (window.visualViewport && window.visualViewport.addEventListener) {
+      window.visualViewport.addEventListener('resize', syncViewportMetrics, { passive: true });
+    }
     applyTheme();
     applyIsland();
     fillLimits();
