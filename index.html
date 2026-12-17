@@ -81,8 +81,14 @@
     <section class="screen is-active" id="screen-gauges" aria-labelledby="t-gauges">
       <h1 class="sr-only" id="t-gauges">Přístroje</h1>
 
-      <div class="shift" id="shift" role="meter" aria-label="Signalizace řazení" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0">
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      <div class="shift-panel" id="shift-panel">
+        <div class="shift-head">
+          <span class="shift-label">Shift Light</span>
+          <span class="shift-meta num">Limit <strong id="shift-limit">4450</strong> RPM</span>
+        </div>
+        <div class="shift" id="shift" role="meter" aria-label="Signalizace řazení" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
       </div>
 
       <div class="screen-head">

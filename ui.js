@@ -18,6 +18,7 @@
   var THEMES = [
     { id: 'oem-night', name: 'Noc', note: 'Tmavá, oranžové zvýraznění', sw: ['#0D0E0F', '#16171A', '#FF8A1F'], meta: '#0D0E0F' },
     { id: 'daylight-track', name: 'Den', note: 'Světlá, čitelná na přímém slunci', sw: ['#EFEEEA', '#FFFFFF', '#C24E00'], meta: '#EFEEEA' },
+    { id: 'yellow-track', name: 'Okruh (Žluto-šedá)', note: 'Původní vysoko-kontrastní šedo-žlutá', sw: ['#050505', '#222222', '#FFD600'], meta: '#050505' },
     { id: 'stealth-cruiser', name: 'Klidná jízda', note: 'Tlumená modrá, bez signalizace řazení', sw: ['#0A0D11', '#12171E', '#6CB4EE'], meta: '#0A0D11' }
   ];
   var STYLE_LABELS = { analog: 'Kruhový', 'half-gauge': 'Půlkruh', digital: 'Číslo', bar: 'LED pruh', sparkline: 'Graf 15 s' };
@@ -830,7 +831,9 @@
 
     if (state.screen === 'gauges') {
       var sl = en.shiftLight || { segments: [], isFlashing: false };
-      var shift = $('shift'), on = 0;
+      var shift = $('shift'), shiftPanel = $('shift-panel'), on = 0;
+      setText($('shift-limit'), String(lim.shiftRpm || 4450));
+      if (shiftPanel) shiftPanel.classList.toggle('is-flash', Boolean(sl.isFlashing));
       shift.classList.toggle('is-flash', Boolean(sl.isFlashing));
       $$('#shift i').forEach(function (seg, i) {
         var s = sl.segments && sl.segments[i];
@@ -1341,7 +1344,21 @@
     fillLimits();
     bind();
     setSimMode('auto');
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(function () {});
+    if ('serviceWorker' in navigator) {
+      var hadController = Boolean(navigator.serviceWorker.controller);
+      var reloadedForSw = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (hadController && !reloadedForSw) {
+          reloadedForSw = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') reg.update().catch(function () {});
+        });
+      }).catch(function () {});
+    }
 
     var en = E();
     if (en.Garage && en.Garage.init) {

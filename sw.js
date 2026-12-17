@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'obd2-hybrid-v2';
+const CACHE_NAME = 'obd2-hybrid-v3';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -84,42 +84,58 @@ self.addEventListener('fetch', (event) => {
   // Only intercept same-origin app shell; external APIs/tiles go direct to network
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(staleWhileRevalidateWithTimeout(request));
+  const p = url.pathname || '';
+  const isImmutableAsset = /\.(woff2|png|jpg|jpeg|svg|ico)$/i.test(p) || p.includes('/lib/leaflet/');
+  if (isImmutableAsset) {
+    event.respondWith(cacheFirst(request));
+  } else {
+    event.respondWith(networkFirstWithTimeout(request, 2000));
+  }
 });
 
-async function fetchWithTimeout(request, timeoutMs) {
+async function fetchWithTimeout(request, timeoutMs, initExtra) {
   if (typeof AbortController === 'undefined') {
-    return fetch(request);
+    return fetch(request, initExtra);
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(request, { signal: controller.signal });
+    return await fetch(request, Object.assign({ signal: controller.signal }, initExtra || {}));
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function staleWhileRevalidateWithTimeout(request) {
+async function cacheFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request, { ignoreSearch: true });
+  if (cached) return cached;
 
-  const networkPromise = fetchWithTimeout(request, 2500)
-    .then((networkResponse) => {
-      if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-        cache.put(request, networkResponse.clone()).catch(() => {});
-      }
-      return networkResponse;
-    })
-    .catch(() => null);
+  try {
+    const net = await fetchWithTimeout(request, 3500);
+    if (net && net.status === 200 && net.type === 'basic') {
+      cache.put(request, net.clone()).catch(() => {});
+    }
+    return net;
+  } catch (_) {
+    return new Response('', { status: 503, statusText: 'Service Unavailable' });
+  }
+}
 
-  if (cached) {
-    // Return cached shell immediately for 0ms mountain/offline startup, refresh in background
-    return cached;
+async function networkFirstWithTimeout(request, timeoutMs) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const net = await fetchWithTimeout(request, timeoutMs, { cache: 'no-cache' });
+    if (net && net.status === 200 && net.type === 'basic') {
+      cache.put(request, net.clone()).catch(() => {});
+      return net;
+    }
+  } catch (_) {
+    // Offline or slow mountain signal -> fall back to cached shell immediately
   }
 
-  const net = await networkPromise;
-  if (net) return net;
+  const cached = await cache.match(request, { ignoreSearch: true });
+  if (cached) return cached;
 
   if (request.mode === 'navigate' || (request.headers.get('accept') || '').includes('text/html')) {
     const fallback = (await cache.match('./index.html')) || (await cache.match('./'));
