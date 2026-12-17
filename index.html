@@ -46,6 +46,13 @@
       <span class="car-name" id="car-name">BMW E46 318d</span>
       <span class="car-sub" id="car-sub">M47N · DDE 5.0</span>
     </button>
+    <nav class="topbar-nav" aria-label="Hlavní navigace">
+      <button type="button" class="tab is-on" data-screen="gauges"><svg class="ic"><use href="#i-gauge"/></svg><span>Přístroje</span></button>
+      <button type="button" class="tab" data-screen="data"><svg class="ic"><use href="#i-data"/></svg><span>Data</span></button>
+      <button type="button" class="tab" data-screen="perf"><svg class="ic"><use href="#i-flag"/></svg><span>Výkon</span></button>
+      <button type="button" class="tab" data-screen="trips"><svg class="ic"><use href="#i-route"/></svg><span>Jízdy</span></button>
+      <button type="button" class="tab" data-screen="car"><svg class="ic"><use href="#i-car"/></svg><span>Auto</span><b class="tab-badge" data-dtc-badge hidden></b></button>
+    </nav>
     <div class="topbar-right">
       <button type="button" class="pill pill-rec" id="rec-chip" hidden aria-label="Probíhá nahrávání jízdy">
         <span class="rec-dot" aria-hidden="true"></span><span id="rec-chip-text">REC</span>
@@ -117,64 +124,103 @@
           <p class="screen-sub" id="data-sub">BMW E46 318d · Turbo · Diesel</p>
         </div>
         <div class="head-actions">
-          <button type="button" class="btn btn-quiet" id="btn-reset-peaks"><svg class="ic"><use href="#i-reset"/></svg><span>Vynulovat min/max</span></button>
+          <button type="button" class="btn btn-quiet btn-sm is-on" id="btn-alldata-peak-toggle">Peak Hold: ZAP</button>
+          <button type="button" class="btn btn-quiet btn-sm" id="btn-reset-peaks"><svg class="ic"><use href="#i-reset"/></svg><span>Vynulovat min/max</span></button>
+          <button type="button" class="btn btn-quiet btn-sm" id="btn-bb-csv"><svg class="ic"><use href="#i-download"/></svg><span>CSV</span></button>
         </div>
       </div>
 
-      <section class="block chart-block">
+      <div id="alldata-master-grid" class="alldata-grid">
+        <article class="master-card" data-master="rpm">
+          <div class="master-head"><span class="metric-label">Otáčky</span><span class="master-unit">RPM</span></div>
+          <div class="master-val num" id="ad-rpm">0</div>
+          <div class="master-peak num" id="ad-peak-rpm">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="speed">
+          <div class="master-head"><span class="metric-label">Rychlost</span><span class="master-unit">km/h</span></div>
+          <div class="master-val num" id="ad-speed">0</div>
+          <div class="master-peak num" id="ad-peak-speed">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="boostBar">
+          <div class="master-head"><span class="metric-label">Tlak turba</span><span class="master-unit">bar</span></div>
+          <div class="master-val num" id="ad-boost">0.00</div>
+          <div class="master-peak num" id="ad-peak-boost">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="targetVsActual">
+          <div class="master-head"><span class="metric-label">Požadovaný vs. reálný tlak</span><span class="master-unit">bar</span></div>
+          <div class="master-val master-val-sm num" id="ad-target-actual">0.00 / 0.00</div>
+          <div class="master-peak num" id="ad-peak-target">DEFICIT 0.00 bar</div>
+        </article>
+
+        <article class="master-card" data-master="coolantC" data-thermal="ready">
+          <div class="master-head"><span class="metric-label">Teplota vody</span><span class="master-unit">°C</span></div>
+          <div class="master-val num" id="ad-coolant">--</div>
+          <div class="master-peak num" id="ad-peak-coolant">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="mafGs">
+          <div class="master-head"><span class="metric-label">Váha vzduchu MAF</span><span class="master-unit">g/s</span></div>
+          <div class="master-val num" id="ad-maf">0.0</div>
+          <div class="master-peak num" id="ad-peak-maf">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="voltageV">
+          <div class="master-head"><span class="metric-label">Napětí baterie</span><span class="master-unit">V</span></div>
+          <div class="master-val num" id="ad-voltage">--.-</div>
+          <div class="master-peak num" id="ad-peak-voltage">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="kw">
+          <div class="master-head"><span class="metric-label">Výkon kW / HP</span><span class="master-unit">kW · HP</span></div>
+          <div class="master-val master-val-sm num" id="ad-power">0 kW / 0 HP</div>
+          <div class="master-peak num" id="ad-peak-kw">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="nm">
+          <div class="master-head"><span class="metric-label">Krouťák</span><span class="master-unit">Nm</span></div>
+          <div class="master-val num" id="ad-nm">0</div>
+          <div class="master-peak num" id="ad-peak-nm">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="gear">
+          <div class="master-head"><span class="metric-label">Zařazený stupeň</span><span class="master-unit" id="ad-gear-unit">5M</span></div>
+          <div class="master-val num" id="ad-gear">N</div>
+          <div class="master-peak num" id="ad-peak-gear">MAX STUPEŇ --</div>
+        </article>
+
+        <article class="master-card" data-master="fuelL100">
+          <div class="master-head"><span class="metric-label">Okamžitá spotřeba</span><span class="master-unit">l/100</span></div>
+          <div class="master-val num" id="ad-fuel">0.0</div>
+          <div class="master-peak num" id="ad-peak-fuel">MIN -- · MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="gForce">
+          <div class="master-head"><span class="metric-label">Přetížení G-Force</span><span class="master-unit">G</span></div>
+          <div class="master-val num" id="ad-gforce">0.00</div>
+          <div class="master-peak num" id="ad-peak-gforce">MAX --</div>
+        </article>
+
+        <article class="master-card" data-master="engineStatus">
+          <div class="master-head"><span class="metric-label">Stav motoru / DTC</span><span class="master-unit" id="ad-ecu-unit">OBD-II</span></div>
+          <div class="master-val master-val-sm" id="ad-engine-status">OK · 0 DTC</div>
+          <div class="master-peak" id="ad-engine-detail">Teplota i tlak v normě</div>
+        </article>
+      </div>
+
+      <section class="block" id="grp-turbo">
         <div class="block-head">
-          <h2 class="block-title">Posledních 60 s</h2>
-          <button type="button" class="btn btn-quiet btn-sm" id="btn-bb-csv" style="margin-left:auto"><svg class="ic"><use href="#i-download"/></svg><span>CSV</span></button>
+          <h2 class="block-title">Turbo &amp; těsnost sání</h2>
+          <span class="block-sub num" id="ad-lag-meta">Prodleva: -- ms (ø -- ms)</span>
         </div>
-        <svg class="bb-svg" id="bb-svg" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Graf posledních 60 sekund"></svg>
-        <div class="chart-foot">
-          <div class="legend">
-            <span><i class="lg lg-a"></i>Otáčky</span>
-            <span id="legend-b"><i class="lg lg-b"></i>Plnicí tlak</span>
-          </div>
-          <p class="block-foot num" id="bb-summary">Sbírám data…</p>
+        <div class="leak" id="leak" data-state="OK">
+          <div class="leak-head"><span class="leak-dot" aria-hidden="true"></span><strong id="leak-title">Sání těsní</strong></div>
+          <p id="leak-msg">Plnicí tlak odpovídá požadavku řídicí jednotky.</p>
+          <ul id="leak-hints" hidden></ul>
         </div>
       </section>
-
-      <div class="data-cols">
-        <section class="block">
-          <h2 class="block-title">Motor</h2>
-          <div class="rows">
-            <div class="row" data-row="rpm"><span class="r-label">Otáčky</span><span class="r-val"><b class="num" id="d-rpm">0</b><i>ot/min</i></span><span class="r-mm num" id="m-rpm">–</span></div>
-            <div class="row" data-row="speed"><span class="r-label">Rychlost</span><span class="r-val"><b class="num" id="d-speed">0</b><i>km/h</i></span><span class="r-mm num" id="m-speed">–</span></div>
-            <div class="row" data-row="gear"><span class="r-label">Zařazený stupeň</span><span class="r-val"><b class="num" id="d-gear">N</b><i id="d-gear-of">z 5</i></span><span class="r-mm num" id="m-gear">–</span></div>
-            <div class="row" data-row="coolantC"><span class="r-label">Teplota chladiva</span><span class="r-val"><b class="num" id="d-coolant">--</b><i>°C</i></span><span class="r-mm num" id="m-coolant">–</span></div>
-            <div class="row" data-row="load"><span class="r-label">Zatížení motoru</span><span class="r-val"><b class="num" id="d-load">0</b><i>%</i></span><span class="r-mm"></span></div>
-            <div class="row" data-row="voltageV"><span class="r-label">Napětí palubní sítě</span><span class="r-val"><b class="num" id="d-volt">--</b><i>V</i></span><span class="r-mm num" id="m-volt">–</span></div>
-          </div>
-        </section>
-
-        <section class="block" id="grp-turbo">
-          <h2 class="block-title">Přeplňování</h2>
-          <div class="rows">
-            <div class="row" data-row="boostBar"><span class="r-label">Plnicí tlak</span><span class="r-val"><b class="num" id="d-boost">0.00</b><i>bar</i></span><span class="r-mm num" id="m-boost">–</span></div>
-            <div class="row" data-row="target"><span class="r-label">Požadovaný tlak (ECU)</span><span class="r-val"><b class="num" id="d-target">0.00</b><i>bar</i></span><span class="r-mm"></span></div>
-            <div class="row" data-row="deficit"><span class="r-label">Chybí do požadavku</span><span class="r-val"><b class="num" id="d-deficit">0.00</b><i>bar</i></span><span class="r-mm"></span></div>
-            <div class="row" data-row="lag"><span class="r-label">Prodleva turba</span><span class="r-val"><b class="num" id="d-lag">--</b><i>ms</i></span><span class="r-mm num" id="m-lag">ø --</span></div>
-          </div>
-          <div class="leak" id="leak" data-state="OK">
-            <div class="leak-head"><span class="leak-dot" aria-hidden="true"></span><strong id="leak-title">Sání těsní</strong></div>
-            <p id="leak-msg">Plnicí tlak odpovídá požadavku řídicí jednotky.</p>
-            <ul id="leak-hints" hidden></ul>
-          </div>
-        </section>
-
-        <section class="block">
-          <h2 class="block-title">Výkon a spotřeba</h2>
-          <div class="rows">
-            <div class="row" data-row="kw"><span class="r-label">Výkon</span><span class="r-val"><b class="num" id="d-kw">0</b><i>kW</i><em class="num" id="d-hp">0 k</em></span><span class="r-mm num" id="m-kw">–</span></div>
-            <div class="row" data-row="nm"><span class="r-label">Točivý moment</span><span class="r-val"><b class="num" id="d-nm">0</b><i>Nm</i></span><span class="r-mm num" id="m-nm">–</span></div>
-            <div class="row" data-row="fuelL100"><span class="r-label">Okamžitá spotřeba</span><span class="r-val"><b class="num" id="d-fuel">0.0</b><i>l/100 km</i></span><span class="r-mm num" id="m-fuel">–</span></div>
-            <div class="row" data-row="mafGs"><span class="r-label">Hmotnost vzduchu (MAF)</span><span class="r-val"><b class="num" id="d-maf">0.0</b><i>g/s</i></span><span class="r-mm num" id="m-maf">–</span></div>
-            <div class="row" data-row="gForce"><span class="r-label">Přetížení</span><span class="r-val"><b class="num" id="d-g">0.00</b><i>G</i></span><span class="r-mm num" id="m-g">–</span></div>
-          </div>
-        </section>
-      </div>
 
       <section class="block block-flat">
         <div class="block-head">
@@ -199,36 +245,69 @@
         </div>
       </div>
 
-      <div class="drag">
-        <div class="drag-main">
-          <div class="lights" id="lights" aria-hidden="true">
-            <i data-c="r"></i><i data-c="r"></i><i data-c="a"></i><i data-c="a"></i><i data-c="g"></i>
+      <div class="drag-stage-frame">
+        <div class="semaphore-bar">
+          <div class="semaphore-lights" id="lights" aria-label="Startovní semafor">
+            <span class="sema-lamp lamp-red" data-lamp="0"></span>
+            <span class="sema-lamp lamp-red" data-lamp="1"></span>
+            <span class="sema-lamp lamp-amber" data-lamp="2"></span>
+            <span class="sema-lamp lamp-amber" data-lamp="3"></span>
+            <span class="sema-lamp lamp-green" data-lamp="4"></span>
           </div>
-          <p class="drag-state" id="drag-state" aria-live="polite">Připraveno</p>
-          <div class="drag-timer num" id="drag-timer">0.00<span>s</span></div>
-          <div class="drag-live">
-            <div><span class="lbl">Rychlost</span><b class="num" id="drag-speed">0</b><i>km/h</i></div>
-            <div><span class="lbl">Otáčky</span><b class="num" id="drag-rpm">0</b></div>
-            <div><span class="lbl">Ujeto</span><b class="num" id="drag-dist">0</b><i>m</i></div>
-          </div>
-          <div class="drag-actions">
-            <button type="button" class="btn btn-primary btn-xl" id="btn-drag-start">Spustit odpočet</button>
-            <button type="button" class="btn btn-quiet btn-xl btn-square" id="btn-drag-reset" aria-label="Zrušit měření"><svg class="ic"><use href="#i-reset"/></svg></button>
-          </div>
+          <div class="semaphore-banner" id="drag-state" aria-live="polite">READY / STAGE</div>
         </div>
 
-        <div class="drag-side">
-          <table class="splits">
-            <thead><tr><th scope="col">Úsek</th><th scope="col">Teď</th><th scope="col">Rekord</th></tr></thead>
-            <tbody>
-              <tr id="sp-50"><th scope="row">0–50 km/h</th><td class="num" id="cur-50">–</td><td class="num" id="best-50">–</td></tr>
-              <tr id="sp-100"><th scope="row">0–100 km/h</th><td class="num" id="cur-100">–</td><td class="num" id="best-100">–</td></tr>
-              <tr id="sp-q"><th scope="row">402 m</th><td class="num" id="cur-q">–</td><td class="num" id="best-q">–</td></tr>
-              <tr><th scope="row">Rychlost v cíli</th><td class="num">–</td><td class="num" id="best-trap">–</td></tr>
-            </tbody>
-          </table>
-          <button type="button" class="btn btn-text btn-danger-text" id="btn-drag-clear">Smazat rekordy</button>
-          <p class="hint">Odpočet trvá 3 s. Měření začne, jakmile se auto rozjede. Měřte jen na uzavřené trati.</p>
+        <div class="drag-board">
+          <div class="drag-left-col">
+            <div class="drag-timer-box">
+              <span class="metric-label">Čas rozjezdu</span>
+              <div class="drag-timer num" id="drag-timer">00.00<span class="drag-timer-unit">s</span></div>
+              <div class="drag-sub-status num" id="drag-subline">STAGE / READY (0 km/h) · 0.0 m</div>
+            </div>
+
+            <div class="drag-controls">
+              <button type="button" class="btn btn-drag-arm" id="btn-drag-start">START ODPOČTU (3-2-1-GO)</button>
+              <button type="button" class="btn btn-secondary" id="btn-drag-reset">RESET</button>
+            </div>
+          </div>
+
+          <div class="drag-right-col">
+            <div class="drag-metrics-grid">
+              <div class="split-card" id="sp-50">
+                <span class="metric-label">0–50 km/h</span>
+                <span class="split-value num" id="cur-50">–</span>
+              </div>
+              <div class="split-card" id="sp-100">
+                <span class="metric-label">0–100 km/h</span>
+                <span class="split-value num" id="cur-100">–</span>
+              </div>
+              <div class="split-card" id="sp-q">
+                <span class="metric-label">1/4 míle (402 m)</span>
+                <span class="split-value num" id="cur-q">–</span>
+              </div>
+              <div class="split-card split-card-best">
+                <span class="metric-label">Best 0–100</span>
+                <span class="split-value num" id="best-100-card">–</span>
+              </div>
+              <div class="split-card">
+                <span class="metric-label">Rychlost</span>
+                <span class="split-value num" id="drag-speed">0 <small>km/h</small></span>
+              </div>
+              <div class="split-card">
+                <span class="metric-label">Otáčky</span>
+                <span class="split-value num" id="drag-rpm">0</span>
+              </div>
+            </div>
+
+            <div class="drag-bests-footer">
+              <div class="drag-bests-inline num">
+                <span>0–50: <strong id="best-50">–</strong></span>
+                <span>402 m: <strong id="best-q">–</strong></span>
+                <span>Cíl: <strong id="best-trap">–</strong></span>
+              </div>
+              <button type="button" class="btn btn-text btn-danger-text" id="btn-drag-clear">Smazat rekordy</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -389,7 +468,7 @@
     <button type="button" class="tab" data-screen="data"><svg class="ic"><use href="#i-data"/></svg><span>Data</span></button>
     <button type="button" class="tab" data-screen="perf"><svg class="ic"><use href="#i-flag"/></svg><span>Výkon</span></button>
     <button type="button" class="tab" data-screen="trips"><svg class="ic"><use href="#i-route"/></svg><span>Jízdy</span></button>
-    <button type="button" class="tab" data-screen="car"><svg class="ic"><use href="#i-car"/></svg><span>Auto</span><b class="tab-badge" id="tab-badge" hidden></b></button>
+    <button type="button" class="tab" data-screen="car"><svg class="ic"><use href="#i-car"/></svg><span>Auto</span><b class="tab-badge" data-dtc-badge id="tab-badge" hidden></b></button>
   </nav>
 </div>
 

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'obd2-redesign-v1';
+const CACHE_NAME = 'obd2-hybrid-v2';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',

@@ -122,6 +122,9 @@
     prevShiftFlash: false,
     lastBeep: 0,
     dtcCount: 0,
+    showPeaks: true,
+    prevThermalAura: null,
+    warmedTimer: null,
     last: null,
     safety: null,
     trip: { id: null, data: null, tile: 'dark', metric: 'speed' },
@@ -300,15 +303,19 @@
     setText($('data-sub'), (v.name || '') + ' · ' + kind);
     setText($('car-kind'), kind);
 
-    // Data rows by capability
-    var show = { rpm: c.hasRpm, speed: c.hasSpeed, coolantC: c.hasCoolant, mafGs: c.hasMaf, voltageV: c.hasVoltage, gear: c.hasGear !== false, kw: c.hasPower !== false, nm: c.hasPower !== false, fuelL100: c.hasFuel !== false };
+    // All Data master cards by capability
+    var show = {
+      rpm: c.hasRpm, speed: c.hasSpeed, coolantC: c.hasCoolant, mafGs: c.hasMaf, voltageV: c.hasVoltage,
+      boostBar: c.hasTurbo, targetVsActual: c.hasTurbo, gear: c.hasGear !== false,
+      kw: c.hasPower !== false, nm: c.hasPower !== false, fuelL100: c.hasFuel !== false
+    };
     Object.keys(show).forEach(function (k) {
-      var row = document.querySelector('[data-row="' + k + '"]');
-      if (row) row.hidden = !show[k];
+      var card = document.querySelector('#alldata-master-grid [data-master="' + k + '"]');
+      if (card) card.hidden = !show[k];
     });
     $('grp-turbo').hidden = !c.hasTurbo;
-    setText($('d-gear-of'), 'z ' + (v.gearRatios ? v.gearRatios.length : 5));
-    $('legend-b').lastChild.textContent = c.hasTurbo ? 'Plnicí tlak' : 'Rychlost';
+    setText($('ad-gear-unit'), (v.gearRatios ? v.gearRatios.length : 5) + 'M');
+    setText($('ad-ecu-unit'), (v.ecu || 'OBD-II').toUpperCase());
 
     // Turbo-only controls
     $('row-bov').hidden = !c.hasTurbo;
@@ -432,11 +439,10 @@
       var flag = tile.querySelector('.tile-flag');
       if (w.pid === 'coolantC' && aura) {
         tile.setAttribute('data-thermal', aura);
-        setText(flag, editing ? '' : (aura === 'cold' ? 'Studený' : ''));
+        setText(flag, editing ? '' : (aura === 'cold' ? 'Studený' : aura === 'overheat' ? 'Přehřátí' : 'OK'));
       } else {
         tile.removeAttribute('data-thermal');
-        if (!editing) setText(flag, '');
-        else setText(flag, '');
+        setText(flag, '');
       }
       if (T.patchWidgetBodyDOM) {
         T.patchWidgetBodyDOM(tile.querySelector('.tile-body'), w, val, w.style === 'sparkline' ? T.getSparklineData(w.pid, 15) : null, warn,
@@ -556,6 +562,8 @@
       var val = widgetValue(en, pid);
       var w = pid === 'gear' ? { thr: 7, warn: false, text: '' } : dialWarn(pid, val, lim);
       el.classList.toggle('is-warn', w.warn);
+      if (pid === 'coolantC' && aura) el.setAttribute('data-thermal', aura);
+      else el.removeAttribute('data-thermal');
       if (T.patchAnalogDialDOM) {
         T.patchAnalogDialDOM(el, pid, val, w.warn, { compact: state.dials.count >= 6, warnThreshold: w.thr, warnText: w.text, thermalAura: pid === 'coolantC' ? aura : '' });
       }
@@ -591,13 +599,15 @@
   }
 
   // -------------------------------------------------------------------------
-  // Drag race
+  // Drag race (Classic Semaphore + Split Cards)
   // -------------------------------------------------------------------------
-  function lights(on) { $$('#lights i').forEach(function (l, i) { l.classList.toggle('on', on.indexOf(i) !== -1); }); }
+  function lights(on) {
+    $$('#lights .sema-lamp').forEach(function (l, i) { l.classList.toggle('is-on', on.indexOf(i) !== -1); });
+  }
   function dragState(text, cls) {
     var el = $('drag-state');
     setText(el, text);
-    el.className = 'drag-state' + (cls ? ' ' + cls : '');
+    el.className = 'semaphore-banner' + (cls ? ' ' + cls : '');
   }
   function clearTimers() { state.countdown.timers.forEach(clearTimeout); state.countdown.timers = []; }
   function cancelCountdown(reset) {
@@ -608,9 +618,9 @@
     if (reset && en.Core && en.Core.stopDemoLaunch) en.Core.stopDemoLaunch();
     if (reset && en.Telemetry) { var s = en.Telemetry.resetDragRace(); if (state.last) state.last.drag = s; }
     lights([]);
-    dragState('Připraveno');
+    dragState('READY / STAGE');
     var b = $('btn-drag-start');
-    b.disabled = false; b.classList.remove('is-armed', 'is-running'); b.textContent = 'Spustit odpočet';
+    b.disabled = false; b.classList.remove('is-armed', 'is-running'); b.textContent = 'START ODPOČTU (3-2-1-GO)';
   }
   function startCountdown() {
     var en = E();
@@ -628,7 +638,7 @@
         if (!state.countdown.active) return;
         state.countdown.step = st[0];
         lights(st[1]);
-        dragState(String(st[0]), 'is-count');
+        dragState('ODPOČET: ' + st[0], 'is-countdown');
         b.textContent = String(st[0]) + '…';
         if (en.Audio) en.Audio.playCountdownBeep(false);
       }, i * 1000));
@@ -641,7 +651,7 @@
       var armed = en.Telemetry.armDragRace();
       if (en.Core && en.Core.isDemoMode && en.Core.isDemoMode() && state.simMode === 'auto') en.Core.startDemoLaunch();
       if (state.last) { state.last.drag = armed; renderFrame(state.last, state.safety); }
-      else { lights([4]); dragState('Jeď!', 'is-go'); }
+      else { lights([4]); dragState('GO! ROZJEZĎTE SE', 'is-go'); }
     }, 3000));
   }
   function renderBests() {
@@ -649,56 +659,52 @@
     if (!T) return;
     var b = T.getDragBests ? T.getDragBests() || {} : {};
     setText($('best-50'), fmtS(b.t0_50));
-    setText($('best-100'), fmtS(b.t0_100));
+    setText($('best-100-card'), fmtS(b.t0_100));
     setText($('best-q'), fmtS(b.tQuarter));
     setText($('best-trap'), b.trapSpeedKmh == null ? '–' : Math.round(b.trapSpeedKmh) + ' km/h');
   }
   function renderDrag(en) {
     var d = en.drag || { state: 'idle', elapsedMs: 0, distanceM: 0 };
     var st = d.state || 'idle', b = $('btn-drag-start');
+    var spd = Math.round(en.speed || 0);
     if (!state.countdown.active) {
       b.classList.remove('is-armed', 'is-running');
-      if (st === 'armed') { lights(state.countdown.step === 4 ? [4] : [2, 3]); dragState('Rozjeďte se', 'is-go'); b.classList.add('is-armed'); b.disabled = false; b.textContent = 'Čekám na rozjezd'; }
-      else if (st === 'running') { lights([4]); dragState('Měřím', 'is-go'); b.classList.add('is-running'); b.disabled = true; b.textContent = 'Měřím…'; }
-      else if (st === 'finished') { lights([4]); dragState('Hotovo'); b.disabled = false; b.textContent = 'Měřit znovu'; }
-      else { lights([]); dragState('Připraveno'); b.disabled = false; b.textContent = 'Spustit odpočet'; }
+      if (st === 'armed') {
+        lights(state.countdown.step === 4 ? [4] : [2, 3]);
+        dragState('ARMED · ROZJEĎTE SE', 'is-go');
+        b.classList.add('is-armed'); b.disabled = false; b.textContent = 'ČEKÁM NA ROZJEZD';
+      } else if (st === 'running') {
+        lights([4]);
+        dragState('MĚŘÍM BĚH', 'is-go');
+        b.classList.add('is-running'); b.disabled = true; b.textContent = 'MĚŘÍM…';
+      } else if (st === 'finished') {
+        lights([4]);
+        dragState('CÍL · DOKONČENO', 'is-go');
+        b.disabled = false; b.textContent = 'MĚŘIT ZNOVU (3-2-1-GO)';
+      } else {
+        lights([]);
+        dragState('READY / STAGE');
+        b.disabled = false; b.textContent = 'START ODPOČTU (3-2-1-GO)';
+      }
     }
-    $('drag-timer').firstChild.nodeValue = (Number(d.elapsedMs || 0) / 1000).toFixed(2);
-    setText($('drag-speed'), String(Math.round(en.speed || 0)));
+    var secStr = (Number(d.elapsedMs || 0) / 1000).toFixed(2).padStart(5, '0');
+    $('drag-timer').firstChild.nodeValue = secStr;
+    setText($('drag-subline'), st.toUpperCase() + ' (' + spd + ' km/h) · ' + Number(d.distanceM || 0).toFixed(1) + ' m');
+    $('drag-speed').innerHTML = spd + ' <small>km/h</small>';
     setText($('drag-rpm'), String(Math.round(en.rpm || 0)));
-    setText($('drag-dist'), String(Math.round(d.distanceM || 0)));
     [['50', d.t0_50], ['100', d.t0_100], ['q', d.tQuarter]].forEach(function (x) {
       setText($('cur-' + x[0]), fmtS(x[1]));
-      $('sp-' + x[0]).classList.toggle('is-hit', x[1] != null);
+      $('sp-' + x[0]).classList.toggle('is-captured', x[1] != null);
     });
     renderBests();
   }
 
   // -------------------------------------------------------------------------
-  // Data screen
+  // Data screen (Classic All Data Master Card Grid)
   // -------------------------------------------------------------------------
-  function renderChart() {
-    var T = E().Telemetry, svg = $('bb-svg');
-    if (!T || !svg) return;
-    var hist = T.getBlackBoxHistory ? T.getBlackBoxHistory() : [];
-    var c = cap(), rpmMax = c.vehicle && c.vehicle.rpmMax ? c.vehicle.rpmMax : 5200;
-    var W = 600, H = 150, px = 2, py = 10, pw = W - px * 2, ph = H - py * 2;
-    var grid = [0.25, 0.5, 0.75].map(function (f) {
-      var y = (py + ph * f).toFixed(1);
-      return '<line x1="0" y1="' + y + '" x2="' + W + '" y2="' + y + '" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>';
-    }).join('');
-    if (!Array.isArray(hist) || hist.length < 2) { svg.innerHTML = grid; return; }
-    var a = [], b = [], n = hist.length;
-    for (var i = 0; i < n; i++) {
-      var x = (px + i / (n - 1) * pw).toFixed(1);
-      var ra = Math.max(0, Math.min(1, (Number(hist[i].rpm) || 0) / rpmMax));
-      var rb = c.hasTurbo ? Math.max(0, Math.min(1, ((Number(hist[i].boostBar) || 0) + 0.2) / 2)) : Math.max(0, Math.min(1, (Number(hist[i].speed) || 0) / 200));
-      a.push(x + ',' + (py + ph - ra * ph).toFixed(1));
-      b.push(x + ',' + (py + ph - rb * ph).toFixed(1));
-    }
-    svg.innerHTML = grid +
-      '<polyline points="' + b.join(' ') + '" fill="none" stroke="var(--cold)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' +
-      '<polyline points="' + a.join(' ') + '" fill="none" stroke="var(--accent-primary)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+  function fmtPeakLine(pk, dec) {
+    if (!pk || pk.min == null || pk.max == null) return 'MIN -- · MAX --';
+    return 'MIN ' + fx(pk.min, dec) + ' · MAX ' + fx(pk.max, dec);
   }
 
   function renderData(en, safety) {
@@ -707,21 +713,56 @@
     var p = en.power || {};
     var bl = safety && safety.boostLeak ? safety.boostLeak : { expectedBar: 0, deficitBar: 0, state: 'OK', message: '', hints: [] };
     var lag = en.turboLag || {};
+    var aura = safety && safety.thermalAura ? safety.thermalAura : 'ready';
 
-    setText($('d-rpm'), String(Math.round(en.rpm || 0)));          setText($('m-rpm'), fmtMM(pk.rpm, 0));
-    setText($('d-speed'), String(Math.round(en.speed || 0)));      setText($('m-speed'), fmtMM(pk.speed, 0));
-    setText($('d-gear'), String(en.gear || 'N'));
-    setText($('m-gear'), pk.gear && pk.gear.max != null ? 'max ' + (Number(pk.gear.max) === 0 ? 'N' : Math.round(pk.gear.max)) : '–');
-    setText($('d-coolant'), String(Math.round(Number(en.coolantC || 0))));  setText($('m-coolant'), fmtMM(pk.coolantC, 0));
-    setText($('d-load'), String(en.loadEst != null ? Math.round(Number(en.loadEst)) : 0));
-    setText($('d-volt'), fx(en.voltageV, 1));                      setText($('m-volt'), fmtMM(pk.voltageV, 1));
+    setText($('ad-rpm'), String(Math.round(en.rpm || 0)));
+    setText($('ad-peak-rpm'), fmtPeakLine(pk.rpm, 0));
+
+    setText($('ad-speed'), String(Math.round(en.speed || 0)));
+    setText($('ad-peak-speed'), fmtPeakLine(pk.speed, 0));
+
+    setText($('ad-coolant'), String(Math.round(Number(en.coolantC || 0))));
+    setText($('ad-peak-coolant'), fmtPeakLine(pk.coolantC, 0));
+    var coolCard = document.querySelector('#alldata-master-grid [data-master="coolantC"]');
+    if (coolCard) {
+      coolCard.setAttribute('data-thermal', aura);
+      coolCard.classList.toggle('is-warn', Boolean(safety && safety.thermalState === 'OVERHEAT_CRIT'));
+    }
+
+    setText($('ad-maf'), fx(en.mafGs || 0, 1));
+    setText($('ad-peak-maf'), fmtPeakLine(pk.mafGs, 1));
+
+    setText($('ad-voltage'), fx(en.voltageV, 1));
+    setText($('ad-peak-voltage'), fmtPeakLine(pk.voltageV, 1));
+
+    setText($('ad-power'), Math.round(p.kw || 0) + ' kW / ' + Math.round(p.hp || 0) + ' HP');
+    setText($('ad-peak-kw'), fmtPeakLine(pk.kw, 0));
+
+    setText($('ad-nm'), String(Math.round(p.nm || 0)));
+    setText($('ad-peak-nm'), fmtPeakLine(pk.nm, 0));
+
+    setText($('ad-gear'), String(en.gear || 'N'));
+    setText($('ad-peak-gear'), pk.gear && pk.gear.max != null ? 'MAX STUPEŇ ' + (Number(pk.gear.max) === 0 ? 'N' : Math.round(pk.gear.max)) : 'MAX STUPEŇ --');
+
+    setText($('ad-fuel'), fx(p.fuelL100 || 0, 1));
+    setText($('ad-peak-fuel'), fmtPeakLine(pk.fuelL100, 1));
+
+    setText($('ad-gforce'), fx(en.gForce || 0, 2));
+    setText($('ad-peak-gforce'), pk.gForce && pk.gForce.max != null ? 'MAX ' + fx(pk.gForce.max, 2) + ' G' : 'MAX --');
+
+    var okStatus = safety && safety.thermalState === 'OVERHEAT_CRIT' ? 'PŘEHŘÁTÍ' : (aura === 'cold' ? 'STUDENÝ' : 'OK');
+    setText($('ad-engine-status'), okStatus + ' · ' + state.dtcCount + ' DTC');
+    setText($('ad-engine-detail'), (safety && safety.thermalMessage) ? safety.thermalMessage : 'Teplota i provozní hodnoty v normě');
 
     if (c.hasTurbo) {
-      setText($('d-boost'), fx(en.boostBar || 0, 2));               setText($('m-boost'), fmtMM(pk.boostBar, 2));
-      setText($('d-target'), fx(bl.expectedBar || 0, 2));
-      setText($('d-deficit'), fx(bl.deficitBar || 0, 2));
-      setText($('d-lag'), lag.lastMs != null ? String(lag.lastMs) : '--');
-      setText($('m-lag'), 'ø ' + (lag.avgMs != null ? lag.avgMs : '--') + ' ms');
+      setText($('ad-boost'), fx(en.boostBar || 0, 2));
+      setText($('ad-peak-boost'), fmtPeakLine(pk.boostBar, 2));
+      setText($('ad-target-actual'), fx(bl.expectedBar || 0, 2) + ' / ' + fx(en.boostBar || 0, 2));
+      setText($('ad-peak-target'), 'DEFICIT ' + fx(bl.deficitBar || 0, 2) + ' bar');
+      var tCard = document.querySelector('#alldata-master-grid [data-master="targetVsActual"]');
+      if (tCard) tCard.classList.toggle('is-warn', bl.state === 'LEAK');
+
+      setText($('ad-lag-meta'), 'Prodleva: ' + (lag.lastMs != null ? lag.lastMs : '--') + ' ms (ø ' + (lag.avgMs != null ? lag.avgMs : '--') + ' ms)');
       var leak = $('leak');
       leak.setAttribute('data-state', bl.state || 'OK');
       setText($('leak-title'), bl.state === 'LEAK' ? 'Únik plnicího tlaku' : bl.state === 'SUSPECT' ? 'Možný únik tlaku' : 'Sání těsní');
@@ -730,27 +771,8 @@
       $('leak-hints').hidden = !hints.length;
       var hh = hints.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
       if ($('leak-hints').innerHTML !== hh) $('leak-hints').innerHTML = hh;
-      document.querySelector('[data-row="deficit"]').classList.toggle('is-warn', bl.state === 'LEAK');
     }
 
-    setText($('d-kw'), String(Math.round(p.kw || 0)));  setText($('d-hp'), Math.round(p.hp || 0) + ' k');  setText($('m-kw'), fmtMM(pk.kw, 0));
-    setText($('d-nm'), String(Math.round(p.nm || 0)));  setText($('m-nm'), fmtMM(pk.nm, 0));
-    setText($('d-fuel'), fx(p.fuelL100 || 0, 1));        setText($('m-fuel'), fmtMM(pk.fuelL100, 1));
-    setText($('d-maf'), fx(en.mafGs || 0, 1));            setText($('m-maf'), fmtMM(pk.mafGs, 1));
-    setText($('d-g'), fx(en.gForce || 0, 2));             setText($('m-g'), pk.gForce && pk.gForce.max != null ? 'max ' + fx(pk.gForce.max, 2) : '–');
-
-    var crow = document.querySelector('[data-row="coolantC"]');
-    if (safety) {
-      crow.classList.toggle('is-warn', safety.thermalState === 'OVERHEAT_CRIT');
-      crow.classList.toggle('is-cold', safety.thermalAura === 'cold');
-    }
-
-    if (T && T.getBlackBoxStats) {
-      var bb = T.getBlackBoxStats();
-      setText($('bb-summary'), bb.samples < 2 ? 'Sbírám data…' :
-        bb.seconds + ' s · max ' + bb.maxRpm + ' ot/min · ' + (c.hasTurbo ? 'max ' + fx(bb.maxBoost || 0, 2) + ' bar' : 'max ' + bb.maxSpeed + ' km/h') + ' · max ' + bb.maxKw + ' kW');
-    }
-    renderChart();
     syncTiles('telemetry', false);
     updateTiles('telemetry', en, safety);
   }
@@ -758,11 +780,28 @@
   // -------------------------------------------------------------------------
   // Frame rendering
   // -------------------------------------------------------------------------
+  function triggerWarmupPulse() {
+    clearTimeout(state.warmedTimer);
+    var targets = [ $('temp-pill') ];
+    $$('.tile[data-pid="coolantC"], .dial[data-pid="coolantC"], .master-card[data-master="coolantC"]').forEach(function (el) {
+      targets.push(el);
+    });
+    targets.forEach(function (el) {
+      if (!el) return;
+      el.classList.remove('just-warmed');
+      void el.offsetWidth;
+      el.classList.add('just-warmed');
+    });
+    state.warmedTimer = setTimeout(function () {
+      targets.forEach(function (el) { if (el) el.classList.remove('just-warmed'); });
+    }, 2800);
+  }
+
   function renderFrame(en, safety) {
     if (!en) return;
     var lim = limits();
 
-    // top bar: coolant
+    // top bar: coolant + 75 °C readiness transition
     var pill = $('temp-pill');
     setText($('temp-val'), String(Math.round(Number(en.coolantC || 0))));
     var th = 'ready';
@@ -773,6 +812,10 @@
     }
     pill.setAttribute('data-thermal', th);
     pill.title = th === 'cold' || th === 'cold-warn' ? 'Motor je studený – pod ' + lim.coldTempMax + ' °C nevytáčejte' : th === 'critical' ? 'Přehřátí motoru' : 'Motor má provozní teplotu';
+
+    var curAura = safety && safety.thermalAura ? safety.thermalAura : '';
+    if (state.prevThermalAura === 'cold' && curAura === 'ready') triggerWarmupPulse();
+    if (curAura) state.prevThermalAura = curAura;
 
     // safety alert
     var show = Boolean(safety && !safety.silentCornerOnly && (safety.thermalState === 'OVERHEAT_CRIT' || safety.thermalState === 'COLD_REV_WARN'));
@@ -854,9 +897,10 @@
   function renderDtcs(list, meta) {
     if (meta) setText($('dtc-meta'), meta);
     state.dtcCount = Array.isArray(list) ? list.length : 0;
-    var badge = $('tab-badge');
-    badge.hidden = state.dtcCount === 0;
-    badge.textContent = String(state.dtcCount);
+    $$('[data-dtc-badge]').forEach(function (badge) {
+      badge.hidden = state.dtcCount === 0;
+      badge.textContent = String(state.dtcCount);
+    });
     $('btn-dtc-clear').hidden = state.dtcCount === 0;
     if (!state.dtcCount) {
       $('dtc-list').innerHTML = '<p class="dtc-ok">Řídicí jednotka nehlásí žádné závady.</p>';
@@ -1103,9 +1147,12 @@
     // widget sheet
     $('w-pids').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-pid]'); if (!b) return;
+      var oldMeta = catalog()[state.draft.pid];
+      var curTitle = $('w-title').value.trim();
+      var wasDefault = !curTitle || (oldMeta && (curTitle.toUpperCase() === (oldMeta.label || '').toUpperCase() || curTitle.toUpperCase() === (oldMeta.shortLabel || '').toUpperCase()));
       state.draft.pid = b.getAttribute('data-pid');
       var m = catalog()[state.draft.pid]; if (m) state.draft.warn = m.defaultWarn;
-      state.draft.title = $('w-title').value;
+      state.draft.title = wasDefault ? '' : curTitle;
       renderWidgetSheet();
     });
     $('w-styles').addEventListener('click', function (ev) { var b = ev.target.closest('[data-style]'); if (!b) return; state.draft.style = b.getAttribute('data-style'); state.draft.title = $('w-title').value; renderWidgetSheet(); });
@@ -1114,6 +1161,13 @@
     $('btn-w-save').addEventListener('click', saveWidget);
 
     // data
+    $('btn-alldata-peak-toggle').addEventListener('click', function () {
+      state.showPeaks = !state.showPeaks;
+      $('alldata-master-grid').classList.toggle('peaks-hidden', !state.showPeaks);
+      var btn = $('btn-alldata-peak-toggle');
+      btn.classList.toggle('is-on', state.showPeaks);
+      setText(btn, state.showPeaks ? 'Peak Hold: ZAP' : 'Peak Hold: VYP');
+    });
     $('btn-reset-peaks').addEventListener('click', function () { var T = E().Telemetry; if (T && T.resetPeaks) { T.resetPeaks(); if (state.last) renderFrame(state.last, state.safety); toast('Min/max vynulováno'); } });
     $('btn-bb-csv').addEventListener('click', function () { var T = E().Telemetry; if (T && T.exportBlackBoxCSV) T.exportBlackBoxCSV(); });
 
