@@ -869,6 +869,14 @@ html[data-theme="yellow-track"] {
 .conn[data-status="error"] .conn-icon { background: var(--alarm-soft); color: var(--alarm-color); }
 .conn[data-status="connected"] #btn-connect { background: var(--bg-raised); color: var(--text-main); border-color: var(--line); }
 .conn .switch-row { border-top: 1px solid var(--line); padding-bottom: 0; }
+.conn .disclosure { grid-column: 1 / -1; }
+.proto-panel { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.elm-log {
+  margin: 0; padding: 10px; border-radius: var(--r-sm);
+  background: var(--bg-inset); border: 1px solid var(--line);
+  color: var(--text-2); font-size: 12px; line-height: 1.45;
+  max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+}
 @media (min-width: 900px) {
   .conn { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .conn .switch-row { grid-column: 1 / -1; }

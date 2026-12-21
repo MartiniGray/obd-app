@@ -338,8 +338,54 @@
       status: 'demo', // 'demo' | 'connecting' | 'connected' | 'error'
       deviceName: 'Demo simulátor',
       message: 'Demo režim aktivní (offline simulátor)',
-      wakeLockActive: false
+      wakeLockActive: false,
+      ecuConnected: false,
+      protocolName: '',
+      adapterVersion: '',
+      isKLine: false,
+      preferredProtocol: 'auto',
+      elmLog: []
     };
+
+    var KEY_OBD_PROTO = 'e46_m47n_obd_proto_v1';
+    var VALID_OBD_PROTOS = new Set(['auto', '5', '3', '4', 'bmw-dde', '6']);
+    function loadPreferredProtocol() {
+      try {
+        if (typeof global.localStorage === 'undefined') return 'auto';
+        var v = String(global.localStorage.getItem(KEY_OBD_PROTO) || 'auto').trim();
+        return VALID_OBD_PROTOS.has(v) ? v : 'auto';
+      } catch (_) {
+        return 'auto';
+      }
+    }
+    function savePreferredProtocol(val) {
+      try {
+        if (typeof global.localStorage !== 'undefined') global.localStorage.setItem(KEY_OBD_PROTO, val);
+      } catch (_) {}
+    }
+
+    var preferredProtocol = loadPreferredProtocol();
+    var activeProtocolCmd = 'ATSP0';
+    var activeProtocolHeader = null;
+    var activeProtocolWakeup = null;
+    var customHeaderDirty = false;
+    var isKLineProtocol = false;
+    var ecuConnected = false;
+    var adapterVersion = '';
+    var activeProtocolName = '';
+    var activeProtocolNum = '';
+    var elmLog = [];
+    var elmLogDirty = false;
+    connectionState.preferredProtocol = preferredProtocol;
+
+    function pushElmLog(line) {
+      var d = new Date();
+      var ts = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+      var entry = ts + ' ' + String(line || '').replace(/\s+/g, ' ').trim();
+      elmLog.push(entry);
+      if (elmLog.length > 24) elmLog.shift();
+      elmLogDirty = true;
+    }
 
     var running = false;
     var demoMode = true;
@@ -368,7 +414,7 @@
     var bleLoopActive = false;
     var pid0142FailCount = 0;
     var pid0142Unsupported = false;
-    var useSingleRespSuffix = true;
+    var useSingleRespSuffix = false;
     var turboAutoSignaled = false;
     var discoveredSupportedPids = null; // Set<string> | null
 
@@ -413,7 +459,13 @@
         status: connectionState.status,
         deviceName: connectionState.deviceName,
         message: connectionState.message,
-        wakeLockActive: connectionState.wakeLockActive
+        wakeLockActive: connectionState.wakeLockActive,
+        ecuConnected: ecuConnected,
+        protocolName: activeProtocolName,
+        adapterVersion: adapterVersion,
+        isKLine: isKLineProtocol,
+        preferredProtocol: preferredProtocol,
+        elmLog: elmLog.slice()
       };
     }
 
@@ -634,10 +686,12 @@
     // ELM327 Response Parsers
     function isElmErrorLine(response) {
       var upper = String(response || '').toUpperCase();
+      var hasBusInitFail = upper.indexOf('BUS INIT') !== -1 && (upper.indexOf('ERROR') !== -1 || upper.indexOf('OK') === -1);
       return (
         upper.indexOf('UNABLE TO CONNECT') !== -1 ||
-        upper.indexOf('BUS INIT') !== -1 ||
+        hasBusInitFail ||
         upper.indexOf('BUS BUSY') !== -1 ||
+        upper.indexOf('BUS ERROR') !== -1 ||
         upper.indexOf('FB ERROR') !== -1 ||
         upper.indexOf('DATA ERROR') !== -1 ||
         upper.indexOf('BUFFER FULL') !== -1 ||
@@ -655,10 +709,14 @@
         .filter(function (l) {
           return l &&
             l.indexOf('SEARCHING') === -1 &&
+            l.indexOf('BUS INIT') === -1 &&
             l.indexOf('NO DATA') === -1 &&
             l.indexOf('ERROR') === -1 &&
             l.indexOf('STOPPED') === -1 &&
-            l.indexOf('UNABLE') === -1;
+            l.indexOf('UNABLE') === -1 &&
+            l.indexOf('ELM327') === -1 &&
+            l !== 'OK' &&
+            l !== '?';
         })
         .map(function (l) { return l.replace(/^[0-9A-F]{1,2}\s*:/, '').replace(/[^0-9A-F]/g, ''); })
         .filter(Boolean);
@@ -670,8 +728,17 @@
       for (var i = 0; i < lines.length; i++) {
         var line = lines[i];
         if (line.indexOf(target) === 0) return line.slice(target.length);
+        // CAN single-frame with length byte (e.g. 06 41 00 ...)
+        if (line.length >= 2 + target.length && line.slice(2, 2 + target.length) === target) {
+          return line.slice(2 + target.length);
+        }
+        // 3-byte ISO/KWP header (e.g. 48 6B 10 41 0C ... or 83 F1 12 41 0C ...)
         if (line.length >= 6 + target.length && line.slice(6, 6 + target.length) === target) {
           return line.slice(6 + target.length);
+        }
+        // 4-byte KWP length header (e.g. 80 F1 12 04 41 0C ...)
+        if (line.length >= 8 + target.length && line.slice(8, 8 + target.length) === target) {
+          return line.slice(8 + target.length);
         }
       }
       return null;
@@ -718,13 +785,23 @@
       try {
         if (!bleLoopActive || !isConnected() || rawPauseCount > 0) return;
         updateStatus({ message: 'OBD timeout — pokus o obnovení sběrnice...' });
+        pushElmLog('Obnova sběrnice (' + activeProtocolCmd + ')...');
         await sendCommandUnlocked('ATPC', 1200).catch(function () {});
         if (!bleLoopActive || !isConnected() || rawPauseCount > 0) return;
-        await new Promise(function (r) { setTimeout(r, 150); });
+        await new Promise(function (r) { setTimeout(r, 180); });
         if (!bleLoopActive || !isConnected() || rawPauseCount > 0) return;
-        await sendCommandUnlocked('ATSP0', 2200).catch(function () {});
+        await sendCommandUnlocked(activeProtocolCmd || 'ATSP0', 2200).catch(function () {});
+        if (isKLineProtocol || activeProtocolHeader) {
+          await sendCommandUnlocked('ATKW0', 1200).catch(function () {});
+        }
+        if (activeProtocolWakeup) {
+          await sendCommandUnlocked('ATWM ' + activeProtocolWakeup, 1500).catch(function () {});
+        }
+        if (activeProtocolHeader) {
+          await sendCommandUnlocked('ATSH ' + activeProtocolHeader, 1500).catch(function () {});
+        }
         if (!bleLoopActive || !isConnected() || rawPauseCount > 0) return;
-        await sendCommandUnlocked(useSingleRespSuffix ? '01001' : '0100', 4200).catch(function () {});
+        await sendCommandUnlocked('0100', 8000).catch(function () {});
         consecutiveBusErrors = 0;
         if (isConnected()) {
           updateStatus({ message: 'OBD-II adaptér připojen (sběrnice aktivní)' });
@@ -896,13 +973,13 @@
         }
 
         var cycleCmds = buildCycleCommands(activeTab, pollCycleCount, activePids);
-        var firstTimeout = pollCycleCount === 0 ? 4000 : 2200;
+        var firstTimeout = isKLineProtocol ? 2800 : (pollCycleCount === 0 ? 4000 : 2200);
 
         for (var i = 0; i < cycleCmds.length; i++) {
           if (!bleLoopActive || !isConnected() || rawPauseCount > 0) break;
           var base = cycleCmds[i];
           var cmd = formatCmd(base);
-          var tMs = i === 0 ? firstTimeout : 2000;
+          var tMs = isKLineProtocol ? 2800 : (i === 0 ? firstTimeout : 2000);
 
           if (base === '010C') {
             var rpmResp = await queryPid(cmd, tMs);
@@ -957,7 +1034,7 @@
               }
             }
           } else if (base === '0110') {
-            var mafResp = await queryPid(cmd, Math.min(tMs, 1800));
+            var mafResp = await queryPid(cmd, isKLineProtocol ? tMs : Math.min(tMs, 1800));
             var mafHex = parseElmPidResponse('4110', mafResp);
             if (mafHex && mafHex.length >= 4) {
               var ma = parseInt(mafHex.slice(0, 2), 16);
@@ -968,7 +1045,7 @@
               }
             }
           } else if (base === '0105') {
-            var ectResp = await queryPid(cmd, Math.min(tMs, 1800));
+            var ectResp = await queryPid(cmd, isKLineProtocol ? tMs : Math.min(tMs, 1800));
             var ectHex = parseElmPidResponse('4105', ectResp);
             if (ectHex && ectHex.length >= 2) {
               var ea = parseInt(ectHex.slice(0, 2), 16);
@@ -1010,7 +1087,8 @@
       });
 
       if (bleLoopActive && isConnected() && rawPauseCount === 0) {
-        scheduleNextPoll(activeTab === 'drag' ? 15 : 30);
+        var baseDelay = activeTab === 'drag' ? 15 : 30;
+        scheduleNextPoll(isKLineProtocol ? Math.max(baseDelay, 80) : baseDelay);
       }
     }
 
@@ -1099,52 +1177,215 @@
       }
     }
 
+    function buildProtocolCandidates(pref) {
+      var cAuto = { label: 'Auto (ATSP0)', protoCmd: 'ATSP0', header: null, setupCmds: ['ATSP0'], timeoutMs: 12000 };
+      var cKwpFast = { label: 'BMW KWP2000 Fast (ATSP5)', protoCmd: 'ATSP5', header: null, setupCmds: ['ATSP5'], timeoutMs: 8500 };
+      var cIso9141 = { label: 'ISO 9141-2 5-baud (ATSP3)', protoCmd: 'ATSP3', header: null, setupCmds: ['ATSP3'], timeoutMs: 9500 };
+      var cKwp5 = { label: 'KWP2000 5-baud (ATSP4)', protoCmd: 'ATSP4', header: null, setupCmds: ['ATSP4'], timeoutMs: 9500 };
+      var cBmwDde = {
+        label: 'BMW DDE 5.0 fyzický (ATSP5 · 81 12 F1)',
+        protoCmd: 'ATSP5',
+        header: '81 12 F1',
+        wakeup: '81 12 F1 3E',
+        setupCmds: ['ATSP5', 'ATKW0', 'ATWM 81 12 F1 3E', 'ATSH 81 12 F1', 'ATIIA 12'],
+        timeoutMs: 8500
+      };
+      var cCan11 = { label: 'CAN 11-bit 500k (ATSP6)', protoCmd: 'ATSP6', header: null, setupCmds: ['ATSP6'], timeoutMs: 5000 };
+
+      if (pref === '5') return [Object.assign({}, cKwpFast, { timeoutMs: 9000 }), cBmwDde, cIso9141];
+      if (pref === '3') return [Object.assign({}, cIso9141, { timeoutMs: 10000 })];
+      if (pref === '4') return [Object.assign({}, cKwp5, { timeoutMs: 10000 })];
+      if (pref === 'bmw-dde') return [Object.assign({}, cBmwDde, { timeoutMs: 9000 }), cKwpFast, cIso9141];
+      if (pref === '6') return [cCan11, Object.assign({}, cAuto, { timeoutMs: 8000 })];
+      return [cAuto, cKwpFast, cIso9141, cKwp5, cBmwDde];
+    }
+
+    async function resetElmToStandardMode() {
+      await sendCommandUnlocked('ATD', 1500).catch(function () {});
+      await sendCommandUnlocked('ATE0', 1500).catch(function () {});
+      await sendCommandUnlocked('ATL0', 1500).catch(function () {});
+      await sendCommandUnlocked('ATS0', 1500).catch(function () {});
+      await sendCommandUnlocked('ATH0', 1500).catch(function () {});
+      await sendCommandUnlocked('ATAL', 1500).catch(function () {});
+      await sendCommandUnlocked('ATKW0', 1500).catch(function () {});
+      await sendCommandUnlocked('ATAT1', 1500).catch(function () {});
+      await sendCommandUnlocked('ATST96', 1500).catch(function () {});
+      customHeaderDirty = false;
+    }
+
     async function runElmInitSequence() {
+      elmLog = [];
+      ecuConnected = false;
+      adapterVersion = '';
+      activeProtocolName = '';
+      activeProtocolNum = '';
+      activeProtocolCmd = 'ATSP0';
+      activeProtocolHeader = null;
+      activeProtocolWakeup = null;
+      customHeaderDirty = false;
+      isKLineProtocol = false;
+      useSingleRespSuffix = false;
+
       await enqueueMutex(async function () {
         updateStatus({ message: 'Inicializace ELM327 (ATZ)...' });
-        await sendCommandUnlocked('ATZ', 3000);
-        await new Promise(function (r) { setTimeout(r, 180); });
+        var rZ = await sendCommandUnlocked('ATZ', 3500).catch(function (e) { return 'ERR: ' + (e && e.message || e); });
+        pushElmLog('ATZ -> ' + (rZ || 'prázdná'));
+        await new Promise(function (r) { setTimeout(r, 500); });
 
-        var steps = [
+        var rI = await sendCommandUnlocked('ATI', 1800).catch(function () { return ''; });
+        if (rI) {
+          adapterVersion = String(rI).split('\n')[0].trim().slice(0, 32);
+          pushElmLog('ATI -> ' + adapterVersion);
+        }
+
+        var coreSteps = [
           ['ATE0', 1500],
           ['ATL0', 1500],
           ['ATS0', 1500],
-          ['ATH0', 1500],
-          ['ATSP0', 2400]
+          ['ATH0', 1500]
         ];
-        for (var i = 0; i < steps.length; i++) {
-          updateStatus({ message: 'Konfigurace ELM327 (' + steps[i][0] + ')...' });
-          await sendCommandUnlocked(steps[i][0], steps[i][1]);
+        for (var i = 0; i < coreSteps.length; i++) {
+          updateStatus({ message: 'Konfigurace ELM327 (' + coreSteps[i][0] + ')...' });
+          var rc = await sendCommandUnlocked(coreSteps[i][0], coreSteps[i][1]).catch(function (e) { return 'ERR: ' + (e && e.message || e); });
+          if (rc && rc !== 'OK') pushElmLog(coreSteps[i][0] + ' -> ' + rc);
+        }
+
+        // Best-effort K-Line friendly commands & wider timeout for slow ECUs (e.g., BMW E46 DDE 5.0)
+        await sendCommandUnlocked('ATAL', 1500).catch(function () { return ''; });
+        var rKw = await sendCommandUnlocked('ATKW0', 1500).catch(function () { return ''; });
+        if (rKw && rKw !== 'OK' && rKw.trim() !== '?') pushElmLog('ATKW0 -> ' + rKw);
+        await sendCommandUnlocked('ATAT1', 1500).catch(function () { return ''; });
+        await sendCommandUnlocked('ATST96', 1500).catch(function () { return ''; });
+
+        var rV = await sendCommandUnlocked('ATRV', 1500).catch(function () { return ''; });
+        var parsedV = parseVoltageResponse(rV);
+        if (parsedV !== null) {
+          bleData.voltageV = parsedV;
+          pushElmLog('ATRV -> ' + parsedV.toFixed(1) + ' V');
+        } else if (rV) {
+          pushElmLog('ATRV -> ' + rV);
         }
       });
+    }
+
+    async function probeProtocolCandidate(cand) {
+      updateStatus({ message: 'Zkouším protokol: ' + cand.label + '...' });
+      if (!cand.header && customHeaderDirty) {
+        await resetElmToStandardMode();
+      }
+      await sendCommandUnlocked('ATPC', 1200).catch(function () { return ''; });
+      await new Promise(function (r) { setTimeout(r, 120); });
+
+      for (var i = 0; i < cand.setupCmds.length; i++) {
+        await sendCommandUnlocked(cand.setupCmds[i], 2000).catch(function () { return ''; });
+      }
+      if (cand.header) {
+        customHeaderDirty = true;
+      }
+
+      var resp0100 = await sendCommandUnlocked('0100', cand.timeoutMs).catch(function (e) {
+        return 'ERR: ' + (e && e.message || 'timeout');
+      });
+      pushElmLog(cand.label + ' 0100 -> ' + (resp0100 || 'prázdná'));
+
+      var list00 = parseSupportedPidBitmask('0100', resp0100);
+      if (list00) {
+        return { ok: true, list00: list00, resp0100: resp0100, cand: cand };
+      }
+
+      var upper = String(resp0100 || '').toUpperCase();
+      var hardFail =
+        !upper ||
+        upper.indexOf('ERR:') === 0 ||
+        upper.indexOf('UNABLE TO CONNECT') !== -1 ||
+        upper.indexOf('CAN ERROR') !== -1 ||
+        (upper.indexOf('BUS INIT') !== -1 && (upper.indexOf('ERROR') !== -1 || upper.indexOf('OK') === -1));
+
+      // Some older K-Line / Euro 3 ECUs return NO DATA or 7F on 0100 but still answer live RPM (010C) or coolant (0105)
+      if (!hardFail) {
+        var resp010C = await sendCommandUnlocked('010C', 3500).catch(function () { return ''; });
+        pushElmLog(cand.label + ' 010C -> ' + (resp010C || 'prázdná'));
+        if (parseElmPidResponse('410C', resp010C)) {
+          return { ok: true, list00: null, resp0100: '', cand: cand };
+        }
+        var resp0105 = await sendCommandUnlocked('0105', 3500).catch(function () { return ''; });
+        pushElmLog(cand.label + ' 0105 -> ' + (resp0105 || 'prázdná'));
+        if (parseElmPidResponse('4105', resp0105)) {
+          return { ok: true, list00: null, resp0100: '', cand: cand };
+        }
+      }
+      return { ok: false, list00: null, resp0100: resp0100, cand: cand };
     }
 
     async function runObdDiscovery() {
       var supportedSet = new Set();
       var vin = null;
       var fuelType = null;
-      useSingleRespSuffix = true;
+      useSingleRespSuffix = false;
+      ecuConnected = false;
+      activeProtocolName = '';
+      activeProtocolNum = '';
+      isKLineProtocol = false;
+
+      var candidates = buildProtocolCandidates(preferredProtocol);
+      var hit = null;
 
       await enqueueMutex(async function () {
-        updateStatus({ message: 'Detekce podporovaných OBD senzorů (PIDs)...' });
-        var resp0100 = await sendCommandUnlocked('01001', 4200).catch(function () { return ''; });
-        var list00 = parseSupportedPidBitmask('0100', resp0100);
-
-        if (!list00) {
-          useSingleRespSuffix = false;
-          resp0100 = await sendCommandUnlocked('0100', 4200).catch(function () { return ''; });
-          list00 = parseSupportedPidBitmask('0100', resp0100);
+        for (var i = 0; i < candidates.length; i++) {
+          var res = await probeProtocolCandidate(candidates[i]);
+          if (res.ok) {
+            hit = res;
+            break;
+          }
         }
 
-        if (list00 && list00.length > 0) {
-          list00.forEach(function (p) { supportedSet.add(p); });
+        if (!hit) {
+          // Reset custom header cleanly so adapter stays in default auto state
+          await resetElmToStandardMode();
+          await sendCommandUnlocked('ATSP0', 1500).catch(function () {});
+          activeProtocolCmd = 'ATSP0';
+          activeProtocolHeader = null;
+          activeProtocolWakeup = null;
+          activeProtocolName = 'Bez odpovědi ECU';
+          pushElmLog('ECU neodpověděla na žádný zkoušený protokol.');
+          return;
+        }
+
+        ecuConnected = true;
+        activeProtocolCmd = hit.cand.protoCmd;
+        activeProtocolHeader = hit.cand.header;
+        activeProtocolWakeup = hit.cand.wakeup || null;
+
+        var dpnRaw = await sendCommandUnlocked('ATDPN', 1500).catch(function () { return ''; });
+        var dpRaw = await sendCommandUnlocked('ATDP', 1500).catch(function () { return ''; });
+        activeProtocolNum = String(dpnRaw || '').toUpperCase().replace(/[^0-9A-F]/g, '').slice(-1);
+        activeProtocolName = String(dpRaw || hit.cand.label).split('\n')[0].trim().slice(0, 42);
+        pushElmLog('Protokol: ' + (activeProtocolNum ? activeProtocolNum + ' · ' : '') + activeProtocolName);
+
+        var numIsCan = /^[6789ABC]$/.test(activeProtocolNum);
+        var numIsKLine = /^[345]$/.test(activeProtocolNum);
+        isKLineProtocol = numIsKLine || (!numIsCan && (activeProtocolCmd === 'ATSP3' || activeProtocolCmd === 'ATSP4' || activeProtocolCmd === 'ATSP5'));
+
+        // Enable single-response suffix '1' ONLY on CAN adapters that explicitly support it
+        if (!isKLineProtocol) {
+          var testResp = await sendCommandUnlocked('01001', 2000).catch(function () { return ''; });
+          if (parseSupportedPidBitmask('0100', testResp)) {
+            useSingleRespSuffix = true;
+            pushElmLog('CAN suffix 01001: OK');
+          }
+        } else {
+          useSingleRespSuffix = false;
+        }
+
+        if (hit.list00 && hit.list00.length > 0) {
+          hit.list00.forEach(function (p) { supportedSet.add(p); });
           if (supportedSet.has('0120')) {
-            var r20 = await sendCommandUnlocked(formatCmd('0120'), 2400).catch(function () { return ''; });
+            var r20 = await sendCommandUnlocked(formatCmd('0120'), isKLineProtocol ? 3000 : 2400).catch(function () { return ''; });
             var l20 = parseSupportedPidBitmask('0120', r20);
             if (l20) l20.forEach(function (p) { supportedSet.add(p); });
           }
           if (supportedSet.has('0140')) {
-            var r40 = await sendCommandUnlocked(formatCmd('0140'), 2400).catch(function () { return ''; });
+            var r40 = await sendCommandUnlocked(formatCmd('0140'), isKLineProtocol ? 3000 : 2400).catch(function () { return ''; });
             var l40 = parseSupportedPidBitmask('0140', r40);
             if (l40) l40.forEach(function (p) { supportedSet.add(p); });
           }
@@ -1152,7 +1393,7 @@
 
         // Fuel type (Mode 01 PID 51)
         if (supportedSet.has('0151')) {
-          var r51 = await sendCommandUnlocked(formatCmd('0151'), 2200).catch(function () { return ''; });
+          var r51 = await sendCommandUnlocked(formatCmd('0151'), 2600).catch(function () { return ''; });
           var hex51 = parseElmPidResponse('4151', r51);
           if (hex51 && hex51.length >= 2) {
             var code = parseInt(hex51.slice(0, 2), 16);
@@ -1162,7 +1403,7 @@
         }
 
         // VIN (Mode 09 PID 02)
-        var rVin = await sendCommandUnlocked('0902', 3500).catch(function () { return ''; });
+        var rVin = await sendCommandUnlocked('0902', isKLineProtocol ? 4500 : 3500).catch(function () { return ''; });
         if (E46.Garage && typeof E46.Garage.parseObdVinResponse === 'function') {
           vin = E46.Garage.parseObdVinResponse(rVin);
         }
@@ -1170,13 +1411,74 @@
 
       discoveredSupportedPids = supportedSet.size > 0 ? supportedSet : null;
 
-      if (E46.Garage && typeof E46.Garage.applyObdDiscovery === 'function') {
+      if (ecuConnected && E46.Garage && typeof E46.Garage.applyObdDiscovery === 'function') {
         await E46.Garage.applyObdDiscovery({
           supportedPids: discoveredSupportedPids ? Array.from(discoveredSupportedPids) : null,
           fuelType: fuelType,
           vin: vin
         });
       }
+    }
+
+    async function retryProtocolHandshake() {
+      if (!isConnected()) {
+        throw new Error('Nejprve připojte OBD-II BLE adaptér.');
+      }
+      rawPauseCount += 1;
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      try {
+        updateStatus({ status: 'connected', message: 'Opakuji hledání protokolu ECU...' });
+        await runObdDiscovery();
+        pollCycleCount = 0;
+        consecutiveBusErrors = 0;
+        pid0142FailCount = 0;
+        pid0142Unsupported = false;
+        if (ecuConnected) {
+          bleLoopActive = running;
+          updateStatus({
+            status: 'connected',
+            message: 'Připojeno · ' + (adapterVersion || connectionState.deviceName) + (activeProtocolName ? ' · ' + activeProtocolName : '')
+          });
+        } else {
+          bleLoopActive = false;
+          updateStatus({
+            status: 'connected',
+            message: 'Adaptér připojen (' + (adapterVersion || connectionState.deviceName) + ', ' + bleData.voltageV.toFixed(1) + ' V), ale ECU neodpověděla na CAN ani K-Line. Zkontrolujte polohu klíčku 2 / motor a ELM log níže.'
+          });
+        }
+      } finally {
+        rawPauseCount = Math.max(0, rawPauseCount - 1);
+        if (rawPauseCount === 0 && ecuConnected && bleLoopActive && isConnected()) {
+          scheduleNextPoll(60);
+        }
+      }
+    }
+
+    function setPreferredProtocol(proto) {
+      var val = typeof proto === 'string' && VALID_OBD_PROTOS.has(proto) ? proto : 'auto';
+      preferredProtocol = val;
+      savePreferredProtocol(val);
+      updateStatus({ preferredProtocol: val });
+    }
+
+    function getPreferredProtocol() {
+      return preferredProtocol;
+    }
+
+    function getProtocolInfo() {
+      return {
+        ecuConnected: ecuConnected,
+        protocolCmd: activeProtocolCmd,
+        protocolNum: activeProtocolNum,
+        protocolName: activeProtocolName,
+        adapterVersion: adapterVersion,
+        isKLine: isKLineProtocol,
+        preferredProtocol: preferredProtocol,
+        elmLog: elmLog.slice()
+      };
     }
 
     async function readObdVinManual() {
@@ -1234,16 +1536,36 @@
       pid0142FailCount = 0;
       pid0142Unsupported = false;
       turboAutoSignaled = false;
-      bleLoopActive = running;
+      bleLoopActive = running && ecuConnected;
 
-      updateStatus({
-        status: 'connected',
-        deviceName: deviceName,
-        message: 'Připojeno k ' + deviceName + ' (' + matchedProfile.name + ')'
-      });
-
-      if (running && rawPauseCount === 0) {
-        scheduleNextPoll(40);
+      if (ecuConnected) {
+        updateStatus({
+          status: 'connected',
+          deviceName: deviceName,
+          message: 'Připojeno · ' + (adapterVersion || deviceName) + (activeProtocolName ? ' · ' + activeProtocolName : '')
+        });
+        if (running && rawPauseCount === 0) {
+          scheduleNextPoll(isKLineProtocol ? 80 : 40);
+        }
+      } else {
+        updateStatus({
+          status: 'connected',
+          deviceName: deviceName,
+          message: 'Adaptér připojen (' + (adapterVersion || deviceName) + ', ' + bleData.voltageV.toFixed(1) + ' V), ale ECU neodpověděla na CAN ani K-Line. Zkontrolujte polohu klíčku 2 / motor a ELM log níže.'
+        });
+        emitTelemetry({
+          timestamp: Date.now(),
+          rpm: 0,
+          speed: 0,
+          boostBar: 0,
+          mapKpa: ATMOSPHERIC_KPA,
+          coolantC: bleData.coolantC,
+          mafGs: 0,
+          voltageV: bleData.voltageV,
+          loadEst: 0,
+          source: 'ble',
+          demoFaults: { boostLeak: false }
+        });
       }
     }
 
@@ -1444,6 +1766,10 @@
       disconnectBLE: disconnectBLE,
       sendRawCommand: sendRawCommand,
       readObdVinManual: readObdVinManual,
+      retryProtocolHandshake: retryProtocolHandshake,
+      setPreferredProtocol: setPreferredProtocol,
+      getPreferredProtocol: getPreferredProtocol,
+      getProtocolInfo: getProtocolInfo,
       isConnected: isConnected,
       getConnectionState: getConnectionState,
       setWakeLock: setWakeLock,

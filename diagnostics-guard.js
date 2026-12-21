@@ -813,15 +813,16 @@
 
     if (typeof core.sendRawCommand !== 'function') throw new Error('BLE jádro nepodporuje sendRawCommand.');
 
-    var raw = await core.sendRawCommand('03', 5000);
+    var raw = await core.sendRawCommand('03', 8500);
     var upper = String(raw || '').toUpperCase();
     var responseLines = upper.replace(/\r/g, '\n').split('\n').map(function (line) {
       return line.replace(/>/g, '').replace(/\s+/g, '');
     }).filter(Boolean);
 
+    var hasBusInitFail = upper.indexOf('BUS INIT') !== -1 && (upper.indexOf('ERROR') !== -1 || upper.indexOf('OK') === -1);
     if (
       (upper.indexOf('UNABLE TO CONNECT') !== -1 ||
-        upper.indexOf('BUS INIT') !== -1 ||
+        hasBusInitFail ||
         upper.indexOf('CAN ERROR') !== -1 ||
         upper.indexOf('STOPPED') !== -1 ||
         /\bERROR\b/.test(upper)) &&
@@ -844,7 +845,7 @@
     }
     if (typeof core.sendRawCommand !== 'function') return { ok: false, message: 'BLE jádro nepodporuje sendRawCommand.' };
 
-    var raw = await core.sendRawCommand('04', 5000);
+    var raw = await core.sendRawCommand('04', 8500);
     var cleanedLines = String(raw || '')
       .toUpperCase()
       .replace(/\r/g, '\n')

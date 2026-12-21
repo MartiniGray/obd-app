@@ -402,6 +402,27 @@
           <span><b>Demo režim</b><small>Simulovaná data bez adaptéru</small></span>
           <input type="checkbox" role="switch" id="sw-demo" checked>
         </label>
+        <details class="disclosure" id="obd-proto-details">
+          <summary>Protokol OBD a log adaptéru <svg class="ic"><use href="#i-chev"/></svg></summary>
+          <div class="proto-panel">
+            <label class="field">
+              <span class="field-label">Preferovaný protokol OBD-II</span>
+              <select id="obd-proto-select" class="input">
+                <option value="auto">Automaticky (CAN → BMW K-Line ATSP5/3/4)</option>
+                <option value="5">BMW KWP2000 Fast (ATSP5)</option>
+                <option value="3">ISO 9141-2 5-baud (ATSP3)</option>
+                <option value="4">KWP2000 5-baud (ATSP4)</option>
+                <option value="bmw-dde">BMW DDE 5.0 fyzický (ATSP5 · 81 12 F1)</option>
+                <option value="6">CAN 11-bit 500k (ATSP6 · novější vozy)</option>
+              </select>
+            </label>
+            <div class="btn-row">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-obd-retry" hidden>Zkusit znovu spojit s ECU</button>
+              <button type="button" class="btn btn-quiet btn-sm" id="btn-elm-copy">Kopírovat log</button>
+            </div>
+            <pre class="elm-log num" id="elm-log">Zatím nepřipojeno k reálnému adaptéru.</pre>
+          </div>
+        </details>
       </section>
 
       <div class="car-cols">

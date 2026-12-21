@@ -884,7 +884,7 @@
     }[s]);
     var detail = conn.message || '';
     if (s !== 'connected' && !('bluetooth' in navigator)) {
-      detail = 'Tento prohlížeč nepodporuje Bluetooth. Na Androidu použijte Chrome, na iPhonu aplikaci Bluefy.';
+      detail = 'Tento prohlížeč nepodporuje Bluetooth. Na Androidu použijte Chrome, na iPhonu Bluefy nebo Safari s rozšířením beacio.';
     } else if (s === 'demo') {
       detail = 'Data pochází ze simulátoru. Pro skutečná data připojte adaptér ELM327 přes Bluetooth.';
     }
@@ -898,6 +898,17 @@
     $('set-dev').hidden = !hasSim;
     $('sw-demo').checked = Boolean(Core && Core.isDemoMode && Core.isDemoMode());
     $('sw-wake').checked = Boolean(conn.wakeLockActive);
+    if (Core && Core.getPreferredProtocol && $('obd-proto-select')) {
+      $('obd-proto-select').value = Core.getPreferredProtocol();
+    }
+    if ($('btn-obd-retry')) $('btn-obd-retry').hidden = s !== 'connected';
+    if ($('elm-log')) {
+      var logLines = Array.isArray(conn.elmLog) ? conn.elmLog : [];
+      $('elm-log').textContent = logLines.length ? logLines.join('\n') : 'Zatím nepřipojeno k reálnému adaptéru.';
+    }
+    if ($('obd-proto-details') && s === 'connected' && conn.ecuConnected === false) {
+      $('obd-proto-details').open = true;
+    }
     if (en.Audio) {
       $('sw-audio').checked = !en.Audio.isMuted();
       $('sw-bov').checked = en.Audio.isAutoBovEnabled();
@@ -1227,6 +1238,54 @@
       }
     });
     $('sw-demo').addEventListener('change', function () { var C = E().Core; if (!C) return; C.setDemoMode($('sw-demo').checked); renderConn(C.getConnectionState()); });
+    if ($('obd-proto-select')) {
+      $('obd-proto-select').addEventListener('change', function () {
+        var C = E().Core;
+        if (!C || !C.setPreferredProtocol) return;
+        C.setPreferredProtocol($('obd-proto-select').value);
+        toast('Protokol OBD uložen');
+      });
+    }
+    if ($('btn-obd-retry')) {
+      $('btn-obd-retry').addEventListener('click', async function () {
+        var C = E().Core, b = $('btn-obd-retry');
+        if (!C || !C.retryProtocolHandshake) return;
+        b.disabled = true;
+        try { await C.retryProtocolHandshake(); }
+        catch (err) { toast(err && err.message ? err.message : 'Spojení s ECU selhalo'); }
+        finally { b.disabled = false; }
+      });
+    }
+    if ($('btn-elm-copy')) {
+      $('btn-elm-copy').addEventListener('click', function () {
+        var el = $('elm-log');
+        var txt = el ? String(el.textContent || '') : '';
+        function fallbackCopy() {
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = txt;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            var ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            toast(ok ? 'ELM log zkopírován' : 'Log se nepodařilo zkopírovat');
+          } catch (_) {
+            toast('Log se nepodařilo zkopírovat');
+          }
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(txt).then(function () {
+            toast('ELM log zkopírován');
+          }).catch(fallbackCopy);
+        } else {
+          fallbackCopy();
+        }
+      });
+    }
     $('btn-dtc-read').addEventListener('click', readDtcs);
     $('btn-dtc-clear').addEventListener('click', function () { $('dlg-clear').showModal(); });
     $('btn-clear-confirm').addEventListener('click', clearDtcs);
