@@ -215,6 +215,26 @@
     return getSnapshot();
   }
 
+  function resetForSession() {
+    state.peaks = {
+      maxLatLeft: 0,
+      maxLatRight: 0,
+      maxAccel: 0,
+      maxBrake: 0,
+      maxTotal: 0
+    };
+    state.trail = [];
+    state.latG = 0;
+    state.lonG = 0;
+    state.totalG = 0;
+    state.demoLatG = 0;
+    state.demoLonG = 0;
+    if (state.sensorActive || state.permissionState === 'granted') {
+      calibrate();
+    }
+    return getSnapshot();
+  }
+
   function setDemoGForce(latG, lonG) {
     if (state.sensorActive && state.permissionState === 'granted') {
       // Allow real sensor if actively receiving motion, else demo drives it
@@ -362,6 +382,7 @@
     getPermissionState: function () { return state.permissionState; },
     calibrate: calibrate,
     resetPeaks: resetPeaks,
+    resetForSession: resetForSession,
     setDemoGForce: setDemoGForce,
     getSnapshot: getSnapshot,
     renderFrictionCircleSVG: renderFrictionCircleSVG,

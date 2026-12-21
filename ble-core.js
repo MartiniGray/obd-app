@@ -1471,7 +1471,7 @@
         pid0142Unsupported = false;
         if (ecuConnected) {
           if (E46.Telemetry && E46.Telemetry.resetPeaks) E46.Telemetry.resetPeaks();
-          if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
+          if (E46.GForce && E46.GForce.resetForSession) E46.GForce.resetForSession(); else if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
           bleLoopActive = running;
           updateStatus({
             status: 'connected',
@@ -1543,7 +1543,7 @@
       };
       prevBleBoostBar = 0;
       if (E46.Telemetry && E46.Telemetry.resetPeaks) E46.Telemetry.resetPeaks();
-      if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
+      if (E46.GForce && E46.GForce.resetForSession) E46.GForce.resetForSession(); else if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
 
       bleDevice = device;
       lastConnectedDevice = device;
@@ -1591,7 +1591,7 @@
 
       if (ecuConnected) {
         if (E46.Telemetry && E46.Telemetry.resetPeaks) E46.Telemetry.resetPeaks();
-        if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
+        if (E46.GForce && E46.GForce.resetForSession) E46.GForce.resetForSession(); else if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
         updateStatus({
           status: 'connected',
           deviceName: deviceName,
