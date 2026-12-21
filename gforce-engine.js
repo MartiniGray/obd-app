@@ -205,6 +205,13 @@
       maxTotal: 0
     };
     state.trail = [];
+    if (!state.sensorActive) {
+      state.latG = 0;
+      state.lonG = 0;
+      state.totalG = 0;
+      state.demoLatG = 0;
+      state.demoLonG = 0;
+    }
     return getSnapshot();
   }
 

@@ -107,6 +107,50 @@
       demoSupportedPids: ['0105', '010B', '010C', '010D', '0142'],
       source: 'preset',
       isPreset: true
+    },
+    {
+      id: 'preset_vw_passat_b6',
+      vin: '',
+      name: 'VW Passat 2.0 TDI',
+      subtitle: 'B6 · CAN 6M',
+      make: 'Volkswagen',
+      model: 'Passat 2.0 TDI',
+      year: 2010,
+      fuelType: 'diesel',
+      hasTurbo: true,
+      displacementL: 2.0,
+      rpmMax: 5200,
+      redlineRpm: 4600,
+      shiftRpm: 4300,
+      boostMax: 1.8,
+      gearRatios: [3.77, 2.09, 1.32, 0.91, 0.71, 0.59],
+      finalDrive: 3.65,
+      tireCircM: 2.02,
+      demoSupportedPids: ['0105', '010B', '010C', '010D', '0110', '0133', '0142'],
+      source: 'preset',
+      isPreset: true
+    },
+    {
+      id: 'preset_citroen_hdi',
+      vin: '',
+      name: 'Citroën 1.6 HDi',
+      subtitle: 'PSA · Turbo Nafta',
+      make: 'Citroën',
+      model: '1.6 HDi',
+      year: 2008,
+      fuelType: 'diesel',
+      hasTurbo: true,
+      displacementL: 1.6,
+      rpmMax: 5200,
+      redlineRpm: 4600,
+      shiftRpm: 4300,
+      boostMax: 1.6,
+      gearRatios: [3.42, 1.81, 1.15, 0.82, 0.65],
+      finalDrive: 3.79,
+      tireCircM: 1.97,
+      demoSupportedPids: ['0105', '010B', '010C', '010D', '0110', '0133', '0142'],
+      source: 'preset',
+      isPreset: true
     }
   ];
 
@@ -241,7 +285,7 @@
     var redlineRpm = Number.isFinite(Number(raw.redlineRpm)) ? Math.max(3000, Math.min(rpmMax - 200, Math.round(Number(raw.redlineRpm)))) : defaultRedline;
     var shiftRpm = Number.isFinite(Number(raw.shiftRpm)) ? Math.max(2500, Math.min(rpmMax - 100, Math.round(Number(raw.shiftRpm)))) : defaultShift;
 
-    var disp = Number(raw.displacementL);
+    var disp = parseFloat(String(raw.displacementL == null ? '' : raw.displacementL).replace(',', '.'));
     if (!Number.isFinite(disp) || disp < 0.5 || disp > 8.5) disp = fuel === 'gasoline' ? 1.6 : 2.0;
 
     var gears = Array.isArray(raw.gearRatios) && raw.gearRatios.length >= 4
@@ -581,7 +625,7 @@
         (year ? ' · ' + year : ''),
       fuelType: fuelType,
       hasTurbo: hasTurbo,
-      displacementL: displacementL || (fuelType === 'diesel' ? 2.0 : 1.6),
+      displacementL: displacementL || (cached && cached.displacementL ? cached.displacementL : (fuelType === 'diesel' ? 2.0 : 1.6)),
       source: nhtsaHit ? 'nhtsa' : 'wmi'
     });
 
@@ -605,18 +649,31 @@
 
     if (info.vin && normalizeVin(info.vin).length === 17) {
       try {
-        var res = await decodeVinHybrid(info.vin, { activate: true });
-        if (info.fuelType && res && res.vehicle && res.vehicle.fuelType !== info.fuelType) {
-          await updateActiveVehicle({
-            fuelType: info.fuelType,
-            hasTurbo: info.fuelType === 'diesel' ? true : res.vehicle.hasTurbo
-          });
+        var existingByVin = findVehicleByVin(info.vin);
+        if (existingByVin) {
+          setActiveVehicle(existingByVin.id);
+          if (info.fuelType && !existingByVin.isPreset && existingByVin.fuelType !== info.fuelType) {
+            await updateActiveVehicle({
+              fuelType: info.fuelType,
+              hasTurbo: info.fuelType === 'diesel' ? true : existingByVin.hasTurbo,
+              displacementL: existingByVin.displacementL
+            });
+          }
+        } else {
+          var res = await decodeVinHybrid(info.vin, { activate: true });
+          if (info.fuelType && res && res.vehicle && res.vehicle.fuelType !== info.fuelType) {
+            await updateActiveVehicle({
+              fuelType: info.fuelType,
+              hasTurbo: info.fuelType === 'diesel' ? true : res.vehicle.hasTurbo,
+              displacementL: res.vehicle.displacementL
+            });
+          }
         }
       } catch (_) {}
     } else if (info.fuelType === 'diesel' || info.fuelType === 'gasoline') {
       var cur = getActiveVehicle();
       if (cur.fuelType !== info.fuelType && !cur.isPreset) {
-        await updateActiveVehicle({ fuelType: info.fuelType });
+        await updateActiveVehicle({ fuelType: info.fuelType, displacementL: cur.displacementL });
       }
     }
 

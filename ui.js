@@ -356,12 +356,12 @@
     }).join('');
     $('btn-car-delete').hidden = Boolean(v.isPreset) || list.length <= 1;
     if (v.vin && document.activeElement !== $('vin-input')) $('vin-input').value = v.vin;
-    $('car-name-in').value = v.name || '';
-    $('car-fuel').value = v.fuelType || 'diesel';
-    $('car-turbo').value = v.hasTurbo ? '1' : '0';
-    $('car-disp').value = v.displacementL || 2.0;
-    $('car-rpmmax').value = v.rpmMax || 5200;
-    $('car-shift').value = v.shiftRpm || 4450;
+    if (document.activeElement !== $('car-name-in')) $('car-name-in').value = v.name || '';
+    if (document.activeElement !== $('car-fuel')) $('car-fuel').value = v.fuelType || 'diesel';
+    if (document.activeElement !== $('car-turbo')) $('car-turbo').value = v.hasTurbo ? '1' : '0';
+    if (document.activeElement !== $('car-disp')) $('car-disp').value = v.displacementL || 2.0;
+    if (document.activeElement !== $('car-rpmmax')) $('car-rpmmax').value = v.rpmMax || 5200;
+    if (document.activeElement !== $('car-shift')) $('car-shift').value = v.shiftRpm || 4450;
     var caps = [['Otáčky', c.hasRpm], ['Rychlost', c.hasSpeed], ['Chladivo', c.hasCoolant], ['Tlak sání', c.hasMap],
       ['Turbo', c.hasTurbo], ['MAF', c.hasMaf], ['Napětí', c.hasVoltage], ['G-senzor', true]];
     $('caps').innerHTML = caps.map(function (x) { return '<span class="cap' + (x[1] ? '' : ' off') + '">' + x[0] + '</span>'; }).join('');
@@ -873,15 +873,19 @@
     if (!conn) return;
     var en = E(), Core = en.Core;
     var s = conn.status === 'connected' || conn.status === 'connecting' || conn.status === 'demo' ? conn.status : 'error';
-    $('conn-pill').setAttribute('data-status', s);
-    $('conn').setAttribute('data-status', s);
-    setText($('conn-text'), { connected: 'Připojeno', connecting: 'Připojuji', demo: 'Demo', error: 'Odpojeno' }[s]);
-    setText($('conn-title'), {
-      connected: 'Připojeno' + (conn.deviceName ? ' · ' + conn.deviceName : ''),
-      connecting: 'Připojuji adaptér…',
-      demo: 'Demo režim',
-      error: 'Adaptér není připojen'
-    }[s]);
+    var noEcu = s === 'connected' && conn.ecuConnected === false;
+    var badgeStatus = noEcu ? 'connecting' : s;
+    $('conn-pill').setAttribute('data-status', badgeStatus);
+    $('conn').setAttribute('data-status', badgeStatus);
+    setText($('conn-text'), noEcu ? 'Bez ECU' : { connected: 'Připojeno', connecting: 'Připojuji', demo: 'Demo', error: 'Odpojeno' }[s]);
+    setText($('conn-title'), noEcu
+      ? 'Adaptér připojen · bez ECU'
+      : {
+        connected: 'Připojeno · ' + (conn.protocolName || conn.deviceName || 'OBD-II'),
+        connecting: 'Připojuji adaptér…',
+        demo: 'Demo režim',
+        error: 'Adaptér není připojen'
+      }[s]);
     var detail = conn.message || '';
     if (s !== 'connected' && !('bluetooth' in navigator)) {
       detail = 'Tento prohlížeč nepodporuje Bluetooth. Na Androidu použijte Chrome, na iPhonu Bluefy nebo Safari s rozšířením beacio.';
@@ -967,13 +971,20 @@
   // -------------------------------------------------------------------------
   // Limits
   // -------------------------------------------------------------------------
+  function parseDec(val) {
+    return parseFloat(String(val == null ? '' : val).trim().replace(',', '.'));
+  }
+
   var LIM_FIELDS = [['coldTempMax', 'lim-cold'], ['coldRpmMax', 'lim-coldrpm'], ['overheatTemp', 'lim-hot'], ['shiftRpm', 'lim-shift'], ['boostLeakDropBar', 'lim-leak']];
   function fillLimits() { var l = limits(); LIM_FIELDS.forEach(function (f) { $(f[1]).value = l[f[0]]; }); }
   function saveLimits() {
     var D = E().Diagnostics;
     if (!D) return;
     var patch = {};
-    LIM_FIELDS.forEach(function (f) { var v = $(f[1]).value.trim(); if (v !== '' && Number.isFinite(Number(v))) patch[f[0]] = Number(v); });
+    LIM_FIELDS.forEach(function (f) {
+      var v = parseDec($(f[1]).value);
+      if (Number.isFinite(v)) patch[f[0]] = v;
+    });
     D.saveLimits(patch);
     fillLimits();
     state.dialsKey = '';
@@ -1237,7 +1248,14 @@
         catch (err) { setText($('conn-detail'), err && err.message ? err.message : 'Připojení se nezdařilo.'); }
       }
     });
-    $('sw-demo').addEventListener('change', function () { var C = E().Core; if (!C) return; C.setDemoMode($('sw-demo').checked); renderConn(C.getConnectionState()); });
+    $('sw-demo').addEventListener('change', function () {
+      var en = E(), C = en.Core;
+      if (!C) return;
+      C.setDemoMode($('sw-demo').checked);
+      if (en.Telemetry && en.Telemetry.resetPeaks) en.Telemetry.resetPeaks();
+      if (en.GForce && en.GForce.resetPeaks) en.GForce.resetPeaks();
+      renderConn(C.getConnectionState());
+    });
     if ($('obd-proto-select')) {
       $('obd-proto-select').addEventListener('change', function () {
         var C = E().Core;
@@ -1333,9 +1351,17 @@
     $('btn-car-save').addEventListener('click', async function () {
       var G = E().Garage, D = E().Diagnostics;
       if (!G) return;
+      var cur = G.getActiveVehicle();
+      var disp = parseDec($('car-disp').value);
+      var rpmMax = parseDec($('car-rpmmax').value);
+      var shiftRpm = parseDec($('car-shift').value);
       var patch = {
-        name: $('car-name-in').value.trim(), fuelType: $('car-fuel').value, hasTurbo: $('car-turbo').value === '1',
-        displacementL: Number($('car-disp').value), rpmMax: Number($('car-rpmmax').value), shiftRpm: Number($('car-shift').value)
+        name: $('car-name-in').value.trim() || cur.name,
+        fuelType: $('car-fuel').value,
+        hasTurbo: $('car-turbo').value === '1',
+        displacementL: Number.isFinite(disp) && disp >= 0.5 && disp <= 8.5 ? Number(disp.toFixed(1)) : cur.displacementL,
+        rpmMax: Number.isFinite(rpmMax) && rpmMax >= 4000 ? Math.round(rpmMax) : cur.rpmMax,
+        shiftRpm: Number.isFinite(shiftRpm) && shiftRpm >= 2500 ? Math.round(shiftRpm) : cur.shiftRpm
       };
       patch.subtitle = patch.displacementL.toFixed(1) + ' l · ' + (patch.hasTurbo ? 'turbo' : 'atmosférický') + ' · ' + (patch.fuelType === 'diesel' ? 'nafta' : 'benzín');
       await G.updateActiveVehicle(patch);

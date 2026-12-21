@@ -348,7 +348,7 @@
     };
 
     var KEY_OBD_PROTO = 'e46_m47n_obd_proto_v1';
-    var VALID_OBD_PROTOS = new Set(['auto', '5', '3', '4', 'bmw-dde', '6']);
+    var VALID_OBD_PROTOS = new Set(['auto', '6', '7', '5', '3', '4', 'bmw-dde']);
     function loadPreferredProtocol() {
       try {
         if (typeof global.localStorage === 'undefined') return 'auto';
@@ -374,6 +374,8 @@
     var adapterVersion = '';
     var activeProtocolName = '';
     var activeProtocolNum = '';
+    var ambientBaroKpa = ATMOSPHERIC_KPA;
+    var baroCalibrated = false;
     var elmLog = [];
     var elmLogDirty = false;
     connectionState.preferredProtocol = preferredProtocol;
@@ -462,9 +464,11 @@
         wakeLockActive: connectionState.wakeLockActive,
         ecuConnected: ecuConnected,
         protocolName: activeProtocolName,
+        protocolNum: activeProtocolNum,
         adapterVersion: adapterVersion,
         isKLine: isKLineProtocol,
         preferredProtocol: preferredProtocol,
+        baroKpa: ambientBaroKpa,
         elmLog: elmLog.slice()
       };
     }
@@ -1009,7 +1013,15 @@
               var mapKpa = parseInt(mapHex.slice(0, 2), 16);
               if (Number.isFinite(mapKpa)) {
                 bleData.mapKpa = clamp(mapKpa, 15, 340);
-                bleData.boostBar = roundTo((bleData.mapKpa - ATMOSPHERIC_KPA) / 100, 3);
+                if (!baroCalibrated && bleData.speed === 0 && bleData.rpm < 950 && mapKpa >= 85 && mapKpa <= 105) {
+                  var isDiesel = !E46.Garage || E46.Garage.getCapabilities().fuelType === 'diesel';
+                  if (isDiesel || bleData.rpm === 0) {
+                    ambientBaroKpa = mapKpa;
+                    baroCalibrated = true;
+                    pushElmLog('Baro auto-zero (MAP) -> ' + mapKpa + ' kPa');
+                  }
+                }
+                bleData.boostBar = roundTo((bleData.mapKpa - ambientBaroKpa) / 100, 3);
                 hadCycleData = true;
 
                 if (!turboAutoSignaled && bleData.mapKpa >= 118 && E46.Garage && E46.Garage.applyObdDiscovery) {
@@ -1178,26 +1190,30 @@
     }
 
     function buildProtocolCandidates(pref) {
-      var cAuto = { label: 'Auto (ATSP0)', protoCmd: 'ATSP0', header: null, setupCmds: ['ATSP0'], timeoutMs: 12000 };
-      var cKwpFast = { label: 'BMW KWP2000 Fast (ATSP5)', protoCmd: 'ATSP5', header: null, setupCmds: ['ATSP5'], timeoutMs: 8500 };
-      var cIso9141 = { label: 'ISO 9141-2 5-baud (ATSP3)', protoCmd: 'ATSP3', header: null, setupCmds: ['ATSP3'], timeoutMs: 9500 };
-      var cKwp5 = { label: 'KWP2000 5-baud (ATSP4)', protoCmd: 'ATSP4', header: null, setupCmds: ['ATSP4'], timeoutMs: 9500 };
+      var cAuto = { label: 'Auto (ATSP0)', protoCmd: 'ATSP0', header: null, wakeup: null, setupCmds: ['ATSP0'], timeoutMs: 10000, needsReset: false };
+      var cCan11 = { label: 'CAN 11-bit 500k (ATSP6)', protoCmd: 'ATSP6', header: null, wakeup: null, setupCmds: ['ATSP6'], timeoutMs: 4500, needsReset: false };
+      var cCan11Phys = { label: 'CAN 11-bit fyzický (ATSP6 · 7E0)', protoCmd: 'ATSP6', header: '7E0', wakeup: null, setupCmds: ['ATSP6', 'ATSH 7E0'], timeoutMs: 4500, needsReset: true };
+      var cCan29 = { label: 'CAN 29-bit 500k (ATSP7)', protoCmd: 'ATSP7', header: null, wakeup: null, setupCmds: ['ATSP7'], timeoutMs: 4500, needsReset: false };
+      var cKwpFast = { label: 'KWP2000 Fast (ATSP5 · BMW E46/PSA)', protoCmd: 'ATSP5', header: null, wakeup: null, setupCmds: ['ATAL', 'ATKW0', 'ATST96', 'ATSP5'], timeoutMs: 8500, needsReset: true };
+      var cIso9141 = { label: 'ISO 9141-2 5-baud (ATSP3 · Suzuki/VW/BMW)', protoCmd: 'ATSP3', header: null, wakeup: null, setupCmds: ['ATST96', 'ATSP3'], timeoutMs: 9500, needsReset: true };
+      var cKwp5 = { label: 'KWP2000 5-baud (ATSP4 · starší VW/PSA)', protoCmd: 'ATSP4', header: null, wakeup: null, setupCmds: ['ATAL', 'ATKW0', 'ATST96', 'ATSP4'], timeoutMs: 9500, needsReset: true };
       var cBmwDde = {
-        label: 'BMW DDE 5.0 fyzický (ATSP5 · 81 12 F1)',
+        label: 'BMW E46 DDE 5.0 fyzický (ATSP5 · 81 12 F1)',
         protoCmd: 'ATSP5',
         header: '81 12 F1',
         wakeup: '81 12 F1 3E',
-        setupCmds: ['ATSP5', 'ATKW0', 'ATWM 81 12 F1 3E', 'ATSH 81 12 F1', 'ATIIA 12'],
-        timeoutMs: 8500
+        setupCmds: ['ATAL', 'ATKW0', 'ATST96', 'ATSP5', 'ATWM 81 12 F1 3E', 'ATSH 81 12 F1', 'ATIIA 12'],
+        timeoutMs: 8500,
+        needsReset: true
       };
-      var cCan11 = { label: 'CAN 11-bit 500k (ATSP6)', protoCmd: 'ATSP6', header: null, setupCmds: ['ATSP6'], timeoutMs: 5000 };
 
+      if (pref === '6') return [cCan11, cCan11Phys, cCan29, Object.assign({}, cAuto, { timeoutMs: 8000 })];
+      if (pref === '7') return [cCan29, cCan11, Object.assign({}, cAuto, { timeoutMs: 8000 })];
       if (pref === '5') return [Object.assign({}, cKwpFast, { timeoutMs: 9000 }), cBmwDde, cIso9141];
-      if (pref === '3') return [Object.assign({}, cIso9141, { timeoutMs: 10000 })];
-      if (pref === '4') return [Object.assign({}, cKwp5, { timeoutMs: 10000 })];
+      if (pref === '3') return [Object.assign({}, cIso9141, { timeoutMs: 10000 }), cKwp5, cKwpFast];
+      if (pref === '4') return [Object.assign({}, cKwp5, { timeoutMs: 10000 }), cKwpFast, cIso9141];
       if (pref === 'bmw-dde') return [Object.assign({}, cBmwDde, { timeoutMs: 9000 }), cKwpFast, cIso9141];
-      if (pref === '6') return [cCan11, Object.assign({}, cAuto, { timeoutMs: 8000 })];
-      return [cAuto, cKwpFast, cIso9141, cKwp5, cBmwDde];
+      return [cAuto, cCan11, cCan29, cKwpFast, cIso9141, cKwp5, cCan11Phys, cBmwDde];
     }
 
     async function resetElmToStandardMode() {
@@ -1206,10 +1222,8 @@
       await sendCommandUnlocked('ATL0', 1500).catch(function () {});
       await sendCommandUnlocked('ATS0', 1500).catch(function () {});
       await sendCommandUnlocked('ATH0', 1500).catch(function () {});
-      await sendCommandUnlocked('ATAL', 1500).catch(function () {});
-      await sendCommandUnlocked('ATKW0', 1500).catch(function () {});
       await sendCommandUnlocked('ATAT1', 1500).catch(function () {});
-      await sendCommandUnlocked('ATST96', 1500).catch(function () {});
+      await sendCommandUnlocked('ATST64', 1500).catch(function () {});
       customHeaderDirty = false;
     }
 
@@ -1225,12 +1239,20 @@
       customHeaderDirty = false;
       isKLineProtocol = false;
       useSingleRespSuffix = false;
+      ambientBaroKpa = ATMOSPHERIC_KPA;
+      baroCalibrated = false;
 
       await enqueueMutex(async function () {
         updateStatus({ message: 'Inicializace ELM327 (ATZ)...' });
         var rZ = await sendCommandUnlocked('ATZ', 3500).catch(function (e) { return 'ERR: ' + (e && e.message || e); });
         pushElmLog('ATZ -> ' + (rZ || 'prázdná'));
-        await new Promise(function (r) { setTimeout(r, 500); });
+        var rZUpper = String(rZ || '').toUpperCase();
+        if (!rZUpper || rZUpper.indexOf('STOPPED') !== -1 || rZUpper.indexOf('ERR:') === 0) {
+          await new Promise(function (r) { setTimeout(r, 350); });
+          var rZ2 = await sendCommandUnlocked('ATZ', 3500).catch(function (e) { return 'ERR: ' + (e && e.message || e); });
+          pushElmLog('ATZ (retry) -> ' + (rZ2 || 'prázdná'));
+        }
+        await new Promise(function (r) { setTimeout(r, 550); });
 
         var rI = await sendCommandUnlocked('ATI', 1800).catch(function () { return ''; });
         if (rI) {
@@ -1250,12 +1272,9 @@
           if (rc && rc !== 'OK') pushElmLog(coreSteps[i][0] + ' -> ' + rc);
         }
 
-        // Best-effort K-Line friendly commands & wider timeout for slow ECUs (e.g., BMW E46 DDE 5.0)
-        await sendCommandUnlocked('ATAL', 1500).catch(function () { return ''; });
-        var rKw = await sendCommandUnlocked('ATKW0', 1500).catch(function () { return ''; });
-        if (rKw && rKw !== 'OK' && rKw.trim() !== '?') pushElmLog('ATKW0 -> ' + rKw);
+        // Best-effort adaptive timing without KWP-only commands so CAN auto-search stays clean
         await sendCommandUnlocked('ATAT1', 1500).catch(function () { return ''; });
-        await sendCommandUnlocked('ATST96', 1500).catch(function () { return ''; });
+        await sendCommandUnlocked('ATST64', 1500).catch(function () { return ''; });
 
         var rV = await sendCommandUnlocked('ATRV', 1500).catch(function () { return ''; });
         var parsedV = parseVoltageResponse(rV);
@@ -1270,7 +1289,7 @@
 
     async function probeProtocolCandidate(cand) {
       updateStatus({ message: 'Zkouším protokol: ' + cand.label + '...' });
-      if (!cand.header && customHeaderDirty) {
+      if (customHeaderDirty) {
         await resetElmToStandardMode();
       }
       await sendCommandUnlocked('ATPC', 1200).catch(function () { return ''; });
@@ -1279,7 +1298,7 @@
       for (var i = 0; i < cand.setupCmds.length; i++) {
         await sendCommandUnlocked(cand.setupCmds[i], 2000).catch(function () { return ''; });
       }
-      if (cand.header) {
+      if (cand.needsReset || cand.header) {
         customHeaderDirty = true;
       }
 
@@ -1391,6 +1410,20 @@
           }
         }
 
+        // Ambient barometric pressure (Mode 01 PID 33) for accurate boost pressure
+        if (supportedSet.size === 0 || supportedSet.has('0133')) {
+          var r33 = await sendCommandUnlocked(formatCmd('0133'), 2600).catch(function () { return ''; });
+          var hex33 = parseElmPidResponse('4133', r33);
+          if (hex33 && hex33.length >= 2) {
+            var baroKpa = parseInt(hex33.slice(0, 2), 16);
+            if (Number.isFinite(baroKpa) && baroKpa >= 80 && baroKpa <= 108) {
+              ambientBaroKpa = baroKpa;
+              baroCalibrated = true;
+              pushElmLog('Baro (0133) -> ' + baroKpa + ' kPa');
+            }
+          }
+        }
+
         // Fuel type (Mode 01 PID 51)
         if (supportedSet.has('0151')) {
           var r51 = await sendCommandUnlocked(formatCmd('0151'), 2600).catch(function () { return ''; });
@@ -1437,6 +1470,8 @@
         pid0142FailCount = 0;
         pid0142Unsupported = false;
         if (ecuConnected) {
+          if (E46.Telemetry && E46.Telemetry.resetPeaks) E46.Telemetry.resetPeaks();
+          if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
           bleLoopActive = running;
           updateStatus({
             status: 'connected',
@@ -1474,9 +1509,11 @@
         protocolCmd: activeProtocolCmd,
         protocolNum: activeProtocolNum,
         protocolName: activeProtocolName,
+        protocolNum: activeProtocolNum,
         adapterVersion: adapterVersion,
         isKLine: isKLineProtocol,
         preferredProtocol: preferredProtocol,
+        baroKpa: ambientBaroKpa,
         elmLog: elmLog.slice()
       };
     }
@@ -1494,6 +1531,20 @@
     }
 
     async function setupGattSession(device, isReconnect) {
+      bleData = {
+        rpm: 0,
+        speed: 0,
+        mapKpa: ATMOSPHERIC_KPA,
+        boostBar: 0,
+        coolantC: 0,
+        mafGs: 0,
+        voltageV: bleData.voltageV || 12.6,
+        loadEst: 0
+      };
+      prevBleBoostBar = 0;
+      if (E46.Telemetry && E46.Telemetry.resetPeaks) E46.Telemetry.resetPeaks();
+      if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
+
       bleDevice = device;
       lastConnectedDevice = device;
       bleDevice.addEventListener('gattserverdisconnected', onGattDisconnected);
@@ -1539,6 +1590,8 @@
       bleLoopActive = running && ecuConnected;
 
       if (ecuConnected) {
+        if (E46.Telemetry && E46.Telemetry.resetPeaks) E46.Telemetry.resetPeaks();
+        if (E46.GForce && E46.GForce.resetPeaks) E46.GForce.resetPeaks();
         updateStatus({
           status: 'connected',
           deviceName: deviceName,

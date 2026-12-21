@@ -408,12 +408,13 @@
             <label class="field">
               <span class="field-label">Preferovaný protokol OBD-II</span>
               <select id="obd-proto-select" class="input">
-                <option value="auto">Automaticky (CAN → BMW K-Line ATSP5/3/4)</option>
-                <option value="5">BMW KWP2000 Fast (ATSP5)</option>
-                <option value="3">ISO 9141-2 5-baud (ATSP3)</option>
-                <option value="4">KWP2000 5-baud (ATSP4)</option>
-                <option value="bmw-dde">BMW DDE 5.0 fyzický (ATSP5 · 81 12 F1)</option>
-                <option value="6">CAN 11-bit 500k (ATSP6 · novější vozy)</option>
+                <option value="auto">Automaticky (CAN + K-Line · všechny značky)</option>
+                <option value="6">CAN 11-bit 500k (ATSP6 · VW, Škoda, Citroën 2006+, Mazda, BMW 2007+)</option>
+                <option value="7">CAN 29-bit 500k (ATSP7 · Citroën/PSA, Honda, Fiat)</option>
+                <option value="5">KWP2000 Fast (ATSP5 · BMW E46 DDE 5.0, starší Citroën/Suzuki)</option>
+                <option value="3">ISO 9141-2 (ATSP3 · starší Suzuki Jimny, VW do 2004, BMW E46)</option>
+                <option value="4">KWP2000 5-baud (ATSP4 · starší VW/Škoda, Citroën 2001–2005)</option>
+                <option value="bmw-dde">BMW E46 DDE 5.0 fyzický (ATSP5 · 81 12 F1)</option>
               </select>
             </label>
             <div class="btn-row">
@@ -478,7 +479,7 @@
                 <select id="car-fuel" class="input"><option value="diesel">Nafta</option><option value="gasoline">Benzín</option></select></label>
               <label class="field"><span class="field-label">Přeplňování</span>
                 <select id="car-turbo" class="input"><option value="1">Turbo</option><option value="0">Atmosférický</option></select></label>
-              <label class="field"><span class="field-label">Objem motoru (l)</span><input id="car-disp" class="input num" type="number" min="0.6" max="8" step="0.1" inputmode="decimal"></label>
+              <label class="field"><span class="field-label">Objem motoru (l)</span><input id="car-disp" class="input num" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="např. 2.0 nebo 1,9"></label>
               <label class="field"><span class="field-label">Max. otáčky</span><input id="car-rpmmax" class="input num" type="number" min="4500" max="9000" step="250" inputmode="numeric"></label>
               <label class="field"><span class="field-label">Řadit při (ot/min)</span><input id="car-shift" class="input num" type="number" min="3000" max="8500" step="50" inputmode="numeric"></label>
             </div>
@@ -536,7 +537,7 @@
         <label class="field"><span class="field-label">Max. otáčky za studena</span><input type="number" id="lim-coldrpm" class="input num" min="1500" max="4500" step="50" inputmode="numeric"></label>
         <label class="field"><span class="field-label">Přehřátí od (°C)</span><input type="number" id="lim-hot" class="input num" min="85" max="120" step="1" inputmode="numeric"></label>
         <label class="field"><span class="field-label">Řadit při (ot/min)</span><input type="number" id="lim-shift" class="input num" min="2800" max="8500" step="50" inputmode="numeric"></label>
-        <label class="field field-wide" id="lim-leak-field"><span class="field-label">Únik tlaku turba od (bar)</span><input type="number" id="lim-leak" class="input num" min="0.10" max="1.00" step="0.05" inputmode="decimal"></label>
+        <label class="field field-wide" id="lim-leak-field"><span class="field-label">Únik tlaku turba od (bar)</span><input type="text" id="lim-leak" class="input num" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="0.35"></label>
       </div>
       <button type="button" class="btn btn-secondary" id="btn-lim-save">Uložit limity</button>
     </section>
