@@ -273,6 +273,11 @@ h1, h2, h3, p { margin: 0; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   :root { --topbar-h: 36px; --pad: 8px; --gap: 7px; }
+  html.viewport-inset-x {
+    --safe-l: 0px;
+    --safe-r: 0px;
+    --island-x: 0px;
+  }
   .topbar { position: static; min-height: 36px; gap: 6px; }
   .topbar-nav, .tabbar { display: none !important; }
   .car-name { font-size: 14px; max-width: 180px; }

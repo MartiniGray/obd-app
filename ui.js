@@ -123,6 +123,7 @@
     prevShiftFlash: false,
     lastBeep: 0,
     dtcCount: 0,
+    loadDtc: { highSince: null, lastCheckAt: 0, inFlight: false, lastCodesKey: '' },
     showPeaks: true,
     prevThermalAura: null,
     warmedTimer: null,
@@ -274,6 +275,10 @@
     if (w > 0 && h > 0) {
       document.documentElement.style.setProperty('--app-w', w + 'px');
       document.documentElement.style.setProperty('--app-h', h + 'px');
+      var maxScreen = window.screen ? Math.max(window.screen.width || 0, window.screen.height || 0) : 0;
+      var isPhoneLandscape = w > h && h <= 520;
+      var alreadyInsetX = isPhoneLandscape && maxScreen > 0 && (maxScreen - w) >= 56;
+      document.documentElement.classList.toggle('viewport-inset-x', alreadyInsetX);
     }
   }
 
@@ -873,6 +878,11 @@
     if (!conn) return;
     var en = E(), Core = en.Core;
     var s = conn.status === 'connected' || conn.status === 'connecting' || conn.status === 'demo' ? conn.status : 'error';
+    if (s !== 'connected') {
+      state.loadDtc.highSince = null;
+      state.loadDtc.lastCheckAt = 0;
+      state.loadDtc.lastCodesKey = '';
+    }
     var noEcu = s === 'connected' && conn.ecuConnected === false;
     var badgeStatus = noEcu ? 'connecting' : s;
     $('conn-pill').setAttribute('data-status', badgeStatus);
@@ -956,6 +966,65 @@
       setText($('dtc-meta'), 'Čtení se nezdařilo');
       $('dtc-list').innerHTML = '<p class="empty">' + esc(err && err.message ? err.message : 'Kódy se nepodařilo načíst.') + '</p>';
     } finally { b.disabled = false; }
+  }
+  function maybeCheckDtcsUnderLoad(en, dragMode) {
+    var app = E();
+    var Core = app.Core, Diag = app.Diagnostics;
+    if (!en || en.source !== 'ble' || !Core || !Diag || !Core.isConnected || !Core.isConnected()) {
+      state.loadDtc.highSince = null;
+      return;
+    }
+    var conn = Core.getConnectionState ? Core.getConnectionState() : null;
+    if (!conn || conn.ecuConnected !== true || dragMode || state.loadDtc.inFlight) {
+      state.loadDtc.highSince = null;
+      return;
+    }
+    var now = Date.now();
+    if (state.loadDtc.lastCheckAt && (now - state.loadDtc.lastCheckAt) < 90000) {
+      return;
+    }
+    var lim = limits();
+    var c = cap();
+    var rpmMin = Math.max(2400, Math.round((lim.shiftRpm || 4450) * 0.56));
+    var isHighLoad =
+      Number(en.speed || 0) >= 25 &&
+      Number(en.rpm || 0) >= rpmMin &&
+      (Number(en.loadEst || 0) >= 70 || Number(en.mafGs || 0) >= 55 || (c.hasTurbo && Number(en.boostBar || 0) >= 0.85));
+
+    if (!isHighLoad) {
+      state.loadDtc.highSince = null;
+      return;
+    }
+    if (!state.loadDtc.highSince) {
+      state.loadDtc.highSince = now;
+      return;
+    }
+    if ((now - state.loadDtc.highSince) < 2000) {
+      return;
+    }
+
+    state.loadDtc.highSince = null;
+    state.loadDtc.lastCheckAt = now;
+    state.loadDtc.inFlight = true;
+
+    Diag.readDTCs(Core, { timeoutMs: 4500 }).then(function (list) {
+      if (!Array.isArray(list)) return;
+      var timeStr = new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+      renderDtcs(list, (list.length ? 'Nalezeno závad pod zátěží: ' + list.length : 'Bez závad (pod zátěží)') + ' · ' + timeStr);
+      if (list.length > 0) {
+        var key = list.map(function (d) { return d.code; }).join(',');
+        if (key !== state.loadDtc.lastCodesKey) {
+          state.loadDtc.lastCodesKey = key;
+          toast('Chyba pod zátěží: ' + list.slice(0, 2).map(function (d) { return d.code; }).join(', '));
+        }
+      } else {
+        state.loadDtc.lastCodesKey = '';
+      }
+    }).catch(function () {
+      // Silent during driving: do not disturb live telemetry or overwrite existing DTC list
+    }).finally(function () {
+      state.loadDtc.inFlight = false;
+    });
   }
   async function clearDtcs() {
     var en = E();
@@ -1244,6 +1313,9 @@
       if (!Core) return;
       if (Core.isConnected()) Core.disconnectBLE();
       else {
+        if (!('bluetooth' in navigator)) {
+          toast('V ikoně z plochy iOS blokuje Bluetooth — otevřete v Safari (beacio) nebo v Bluefy');
+        }
         try { await Core.connectBLE(); }
         catch (err) { setText($('conn-detail'), err && err.message ? err.message : 'Připojení se nezdařilo.'); }
       }
@@ -1502,6 +1574,7 @@
       state.last = enriched;
       state.safety = safety;
       renderFrame(enriched, safety);
+      maybeCheckDtcsUnderLoad(enriched, dragMode);
     });
     en.Core.start();
   }

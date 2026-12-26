@@ -1213,7 +1213,7 @@
       if (pref === '3') return [Object.assign({}, cIso9141, { timeoutMs: 10000 }), cKwp5, cKwpFast];
       if (pref === '4') return [Object.assign({}, cKwp5, { timeoutMs: 10000 }), cKwpFast, cIso9141];
       if (pref === 'bmw-dde') return [Object.assign({}, cBmwDde, { timeoutMs: 9000 }), cKwpFast, cIso9141];
-      return [cAuto, cCan11, cCan29, cKwpFast, cIso9141, cKwp5, cCan11Phys, cBmwDde];
+      return [Object.assign({}, cKwpFast, { timeoutMs: 6500 }), cAuto, cCan11, cCan29, cIso9141, cKwp5, cCan11Phys, cBmwDde];
     }
 
     async function resetElmToStandardMode() {

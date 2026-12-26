@@ -408,7 +408,7 @@
             <label class="field">
               <span class="field-label">Preferovaný protokol OBD-II</span>
               <select id="obd-proto-select" class="input">
-                <option value="auto">Automaticky (CAN + K-Line · všechny značky)</option>
+                <option value="auto">Automaticky (BMW K-Line ATSP5 první → CAN a ostatní)</option>
                 <option value="6">CAN 11-bit 500k (ATSP6 · VW, Škoda, Citroën 2006+, Mazda, BMW 2007+)</option>
                 <option value="7">CAN 29-bit 500k (ATSP7 · Citroën/PSA, Honda, Fiat)</option>
                 <option value="5">KWP2000 Fast (ATSP5 · BMW E46 DDE 5.0, starší Citroën/Suzuki)</option>
@@ -436,7 +436,7 @@
             <button type="button" class="btn btn-secondary btn-sm" id="btn-dtc-read">Načíst</button>
           </div>
           <div class="dtc-list" id="dtc-list">
-            <p class="empty">Klepněte na „Načíst“ a aplikace přečte paměť závad řídicí jednotky.</p>
+            <p class="empty">Klepněte na „Načíst“ nebo se při vysoké zátěži motoru chyby zkontrolují automaticky.</p>
           </div>
           <button type="button" class="btn btn-text btn-danger-text" id="btn-dtc-clear" hidden>Vymazat kódy z řídicí jednotky…</button>
         </section>

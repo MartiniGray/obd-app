@@ -786,7 +786,7 @@
     return foundCodes.map(lookupDtc).filter(Boolean);
   }
 
-  async function readDTCs(core) {
+  async function readDTCs(core, options) {
     if (!core) throw new Error('OBD jádro není inicializováno.');
 
     if (typeof core.isDemoMode === 'function' && core.isDemoMode()) {
@@ -813,7 +813,8 @@
 
     if (typeof core.sendRawCommand !== 'function') throw new Error('BLE jádro nepodporuje sendRawCommand.');
 
-    var raw = await core.sendRawCommand('03', 8500);
+    var cmdTimeout = (options && Number.isFinite(Number(options.timeoutMs))) ? Math.max(2000, Number(options.timeoutMs)) : 8500;
+    var raw = await core.sendRawCommand('03', cmdTimeout);
     var upper = String(raw || '').toUpperCase();
     var responseLines = upper.replace(/\r/g, '\n').split('\n').map(function (line) {
       return line.replace(/>/g, '').replace(/\s+/g, '');
